@@ -1,0 +1,32 @@
+import type { ScanConfig } from '../config.js';
+import type { CheckKind, CheckResult, RunResult } from './result.js';
+
+export interface RunContext {
+  runId: string;
+  targetUrl: string;
+  config: ScanConfig;
+  signal: AbortSignal;
+  artifactPath: string;
+}
+
+export interface Observation {
+  kind: CheckKind;
+  url: string;
+  sourceUrl?: string;
+  observedAt: string;
+  outcome: 'ok' | 'finding' | 'error';
+  message: string;
+  httpStatus?: number;
+}
+
+export interface Runner {
+  observe(context: RunContext): Promise<readonly Observation[]>;
+}
+
+export interface Analyzer {
+  analyze(observations: readonly Observation[]): readonly CheckResult[];
+}
+
+export interface Reporter {
+  write(result: RunResult, context: RunContext): Promise<void>;
+}
