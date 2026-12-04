@@ -6,5 +6,6 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 - Project specification and contributor documentation.
 - Private TypeScript workspace with a minimal `autoqa` help/version CLI.
 - Local lint, formatting, typecheck, build and Vitest commands, plus a GitHub Actions workflow.
+- `scan` command input validation and a strict, versioned YAML configuration schema. Scan execution remains unavailable.
 
 No published releases yet.

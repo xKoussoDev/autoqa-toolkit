@@ -19,6 +19,24 @@ node dist/bin.js --version
 
 The development package is private and named `autoqa-toolkit`; its CLI command is `autoqa`. No npm package has been published. The package name returned 404 from npm on 2026-12-03, which does not reserve it.
 
+## Configuration
+
+The `scan` command accepts an authorized HTTP(S) URL and an optional YAML file:
+
+```sh
+node dist/bin.js scan http://localhost:3000 --config autoqa.yaml
+```
+
+Example `autoqa.yaml`:
+
+```yaml
+schemaVersion: 1
+maxPages: 10
+timeoutMs: 30000
+```
+
+The schema version is required in a file. Unknown keys, YAML aliases, invalid limits and URLs with embedded credentials are rejected. Without a file, the shown limits are used by default. The command currently validates input and exits with code 2 because scan execution is not implemented yet; it does not contact the target.
+
 ## Project status
 
 The planned v0.1.0 release will provide validated configuration, web diagnostics, evidence and reports. AI is optional and deferred. See the [community roadmap](ROADMAP.md), [master specification](docs/MASTER_PRODUCT_SPECIFICATION.md), [architecture](docs/ARCHITECTURE.md) and [contributing guide](CONTRIBUTING.md).
