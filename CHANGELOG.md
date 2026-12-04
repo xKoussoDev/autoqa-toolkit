@@ -8,5 +8,6 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 - Local lint, formatting, typecheck, build and Vitest commands, plus a GitHub Actions workflow.
 - `scan` command input validation and a strict, versioned YAML configuration schema. Scan execution remains unavailable.
 - Core runner, analyzer and reporter contracts, plus a strict, versioned run result schema.
+- A Playwright browser adapter for bounded, same-origin page visits; scan execution is not wired to the CLI yet.
 
 No published releases yet.

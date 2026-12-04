@@ -8,6 +8,7 @@ Use Node.js 24 or 26 LTS and npm. From the repository root:
 
 ```sh
 npm ci
+npx playwright install --only-shell chromium
 npm run format:check
 npm run lint
 npm run typecheck
@@ -18,6 +19,8 @@ node dist/bin.js --version
 ```
 
 The development package is private and named `autoqa-toolkit`; its CLI command is `autoqa`. No npm package has been published. The package name returned 404 from npm on 2026-12-03, which does not reserve it.
+
+The local browser tests use Playwright's Chromium headless shell. Install it once after `npm ci`; CI installs it automatically. The browser adapter is available to the codebase, but `scan` does not invoke it yet.
 
 ## Configuration
 
