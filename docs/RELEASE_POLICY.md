@@ -1,4 +1,4 @@
 # Release policy
-Use SemVer; 0.x interfaces may change with documented migration notes. Conventional Commits: feat, fix, docs, test, refactor, perf, ci, chore. main is stable; develop integrates features; feature/*, fix/*, docs/*, release/* and hotfix/* as needed. Use PRs and required CI checks. Pushing a branch is not a release.
+Use SemVer; 0.x interfaces may change with documented migration notes. Conventional Commits: feat, fix, docs, test, refactor, perf, ci, chore. main is the default stable branch. Create short-lived feature/*, fix/* or docs/* branches from main, merge through reviewed PRs after required CI checks pass, then delete the source branch. Pushing a branch is not a release.
 
 Release gates: scoped requirements accepted, critical tests pass, lint/typecheck/build pass, security review, installation verified, README/changelog updated, release notes and owner approval. Only then create annotated vX.Y.Z tag and publish GitHub release/package. Alpha/RC tags also require approval. Never rewrite shared history. For regressions, publish a corrective patch after validation; document known issues.
