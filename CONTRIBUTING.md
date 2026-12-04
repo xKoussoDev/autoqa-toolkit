@@ -1,0 +1,2 @@
+# Contributing
+Open an issue describing the problem and reproduction. Discuss major changes before implementation. Fork or create a scoped branch, add tests, update documentation, run lint/typecheck/build/test, and submit a PR with linked issue, actual validation results and risks. Use Conventional Commits. Do not include private target data. Maintainers review and approve merges. Be respectful and constructive.

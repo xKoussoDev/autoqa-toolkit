@@ -1,0 +1,2 @@
+# Security
+Only scan systems you own or are authorized to test. Default to same-origin, bounded read-only checks; no automatic form submission. Redact secrets and avoid storing sensitive payloads. Generated code requires approval and isolation. Report vulnerabilities privately through GitHub private vulnerability reporting once enabled; do not publish exploit details or secrets in public issues. Supported versions and contact channel will be confirmed before first release.

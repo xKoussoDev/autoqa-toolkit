@@ -1,0 +1,32 @@
+{
+  "name": "autoqa-toolkit",
+  "version": "0.1.0-dev.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "autoqa": "./dist/bin.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "format": "prettier --write src test package.json tsconfig.json tsconfig.build.json eslint.config.mjs .github/workflows/ci.yml",
+    "format:check": "prettier --check src test package.json tsconfig.json tsconfig.build.json eslint.config.mjs .github/workflows/ci.yml",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "commander": "^14.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^26.0.0",
+    "eslint": "^10.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "^4.0.0"
+  }
+}

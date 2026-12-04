@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.autoqa/
+.env
+.env.*
+!.env.example
+*.log
+
+# Local planning notes
+/FIRST_PROMPT.md
+/DEVELOPMENT_LOG.md
+/docs/DEVELOPMENT_PLAN.md
