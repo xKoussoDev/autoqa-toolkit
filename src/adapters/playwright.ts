@@ -95,7 +95,25 @@ export class PlaywrightAdapter implements BrowserAdapter {
               if (finalUrl.origin !== allowedOrigin) {
                 throw new Error('Cross-origin redirect is not allowed.');
               }
-              return { url: finalUrl.href, status: response.status() };
+              const links = await page.locator('a[href]').evaluateAll(
+                (anchors, { origin, limit }) => {
+                  const links: string[] = [];
+                  for (const anchor of anchors) {
+                    try {
+                      const url = new URL((anchor as HTMLAnchorElement).href);
+                      if (url.origin !== origin || url.username || url.password)
+                        continue;
+                      links.push(url.href);
+                      if (links.length >= limit) break;
+                    } catch {
+                      continue;
+                    }
+                  }
+                  return links;
+                },
+                { origin: allowedOrigin, limit: run.config.maxPages },
+              );
+              return { url: finalUrl.href, status: response.status(), links };
             } finally {
               await page.close();
             }

@@ -34,6 +34,7 @@ export interface Reporter {
 export interface PageVisit {
   url: string;
   status: number;
+  links: readonly string[];
 }
 
 export interface PageSession {

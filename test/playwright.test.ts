@@ -51,6 +51,24 @@ afterEach(async () => {
 });
 
 describe('Playwright browser adapter', () => {
+  it('returns only same-origin HTTP links from the loaded page', async () => {
+    const baseUrl = await startServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end(`
+        <a href="/inside#section">Inside</a>
+        <a href="mailto:team@example.com">Mail</a>
+        <a href="https://example.com/outside">Outside</a>
+      `);
+    });
+    const session = await openSession(runContext(baseUrl));
+
+    await expect(session.visit(`${baseUrl}/`)).resolves.toEqual({
+      url: `${baseUrl}/`,
+      status: 200,
+      links: [`${baseUrl}/inside#section`],
+    });
+  }, 20_000);
+
   it('visits local pages, follows same-origin redirects and enforces maxPages', async () => {
     const baseUrl = await startServer((request, response) => {
       if (request.url === '/redirect') {
@@ -67,10 +85,12 @@ describe('Playwright browser adapter', () => {
     await expect(session.visit(`${baseUrl}/`)).resolves.toEqual({
       url: `${baseUrl}/`,
       status: 200,
+      links: [],
     });
     await expect(session.visit(`${baseUrl}/redirect`)).resolves.toEqual({
       url: `${baseUrl}/next`,
       status: 201,
+      links: [],
     });
     await expect(session.visit(`${baseUrl}/third`)).rejects.toThrow(
       'Page limit exceeded.',
@@ -118,6 +138,7 @@ describe('Playwright browser adapter', () => {
     await expect(session.visit(`${inside}/`)).resolves.toEqual({
       url: `${inside}/`,
       status: 200,
+      links: [],
     });
     expect(outsideRequests).toBe(0);
   }, 20_000);
