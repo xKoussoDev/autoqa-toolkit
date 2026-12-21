@@ -1,2 +1,4 @@
 # Testing strategy
 Use Vitest for unit tests and deterministic local HTTP fixtures for integration tests. Test valid/invalid YAML, CLI exit codes, timeout/cancellation, link cycles, redirects, 404/500, JS exceptions, resource failures, screenshot creation, secret redaction and escaped HTML. No external websites in mandatory CI. Verify report counts and schema. Run lint, typecheck, build, unit/integration tests and coverage. Target core coverage ≥80%; record actual results. Test Windows/Linux/macOS progressively, mandatory before stable release. AI adapters later require mocked providers and explicit sandbox tests.
+
+Playwright adapter integration tests use only ephemeral HTTP servers bound to `127.0.0.1` and Chromium headless shell. They cover same-origin redirects, blocked cross-origin redirects and POST requests, page limits, cancellation and timeout. CI installs the matching browser after `npm ci`.

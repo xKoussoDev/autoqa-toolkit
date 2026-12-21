@@ -30,3 +30,17 @@ export interface Analyzer {
 export interface Reporter {
   write(result: RunResult, context: RunContext): Promise<void>;
 }
+
+export interface PageVisit {
+  url: string;
+  status: number;
+}
+
+export interface PageSession {
+  visit(url: string): Promise<PageVisit>;
+  close(): Promise<void>;
+}
+
+export interface BrowserAdapter {
+  open(context: RunContext): Promise<PageSession>;
+}

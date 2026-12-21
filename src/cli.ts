@@ -1,23 +1,7 @@
 import { Command } from 'commander';
 import packageJson from '../package.json' with { type: 'json' };
 import { loadConfig } from './adapters/config-file.js';
-
-function validateTargetUrl(value: string): void {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error('Target must be an absolute HTTP(S) URL.');
-  }
-
-  if (
-    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
-    url.username ||
-    url.password
-  ) {
-    throw new Error('Target must be an HTTP(S) URL without credentials.');
-  }
-}
+import { parseTargetUrl } from './core/url.js';
 
 export function createProgram(): Command {
   const program = new Command()
@@ -33,7 +17,7 @@ export function createProgram(): Command {
 
   scan.action(async (url: string, options: { config?: string }) => {
     try {
-      validateTargetUrl(url);
+      parseTargetUrl(url);
       await loadConfig(options.config);
     } catch (error) {
       scan.error(
