@@ -51,6 +51,46 @@ afterEach(async () => {
 });
 
 describe('Playwright browser adapter', () => {
+  it('captures page errors and same-origin resource failures without raw secrets', async () => {
+    let outsideRequests = 0;
+    const outside = await startServer((_request, response) => {
+      outsideRequests += 1;
+      response.end('outside');
+    });
+    const baseUrl = await startServer((request, response) => {
+      if (request.url?.startsWith('/missing.css')) {
+        response.writeHead(404, { 'content-type': 'text/css' });
+        response.end('missing');
+        return;
+      }
+      if (request.url?.startsWith('/broken.png')) {
+        response.destroy();
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end(`
+        <link rel="stylesheet" href="/missing.css?token=private-value">
+        <img src="/broken.png?token=private-value">
+        <img src="${outside}/external.png">
+        <script>throw new Error('private-value');</script>
+      `);
+    });
+    const session = await openSession(runContext(baseUrl, { maxPages: 3 }));
+
+    const visit = await session.visit(`${baseUrl}/`);
+    expect(visit.javascriptErrors).toBe(1);
+    expect(visit.resourceFailures).toEqual(
+      expect.arrayContaining([
+        { url: `${baseUrl}/missing.css`, httpStatus: 404 },
+        { url: `${baseUrl}/broken.png` },
+      ]),
+    );
+    expect(visit.resourceFailures).toHaveLength(2);
+    expect(JSON.stringify(visit)).not.toContain('private-value');
+    expect(JSON.stringify(visit)).not.toContain(outside);
+    expect(outsideRequests).toBe(0);
+  }, 20_000);
+
   it('returns only same-origin HTTP links from the loaded page', async () => {
     const baseUrl = await startServer((_request, response) => {
       response.writeHead(200, { 'content-type': 'text/html' });
@@ -66,6 +106,8 @@ describe('Playwright browser adapter', () => {
       url: `${baseUrl}/`,
       status: 200,
       links: [`${baseUrl}/inside#section`],
+      javascriptErrors: 0,
+      resourceFailures: [],
     });
   }, 20_000);
 
@@ -86,11 +128,15 @@ describe('Playwright browser adapter', () => {
       url: `${baseUrl}/`,
       status: 200,
       links: [],
+      javascriptErrors: 0,
+      resourceFailures: [],
     });
     await expect(session.visit(`${baseUrl}/redirect`)).resolves.toEqual({
       url: `${baseUrl}/next`,
       status: 201,
       links: [],
+      javascriptErrors: 0,
+      resourceFailures: [],
     });
     await expect(session.visit(`${baseUrl}/third`)).rejects.toThrow(
       'Page limit exceeded.',
@@ -139,6 +185,8 @@ describe('Playwright browser adapter', () => {
       url: `${inside}/`,
       status: 200,
       links: [],
+      javascriptErrors: 0,
+      resourceFailures: [],
     });
     expect(outsideRequests).toBe(0);
   }, 20_000);

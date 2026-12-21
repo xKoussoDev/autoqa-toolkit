@@ -20,7 +20,7 @@ node dist/bin.js --version
 
 The development package is private and named `autoqa-toolkit`; its CLI command is `autoqa`. No npm package has been published. The package name returned 404 from npm on 2026-12-03, which does not reserve it.
 
-The local browser tests use Playwright's Chromium headless shell. Install it once after `npm ci`; CI installs it automatically. Internal HTTP/link diagnostics now classify visited pages and broken same-origin links within the configured page budget. The `scan` command does not invoke them yet.
+The local browser tests use Playwright's Chromium headless shell. Install it once after `npm ci`; CI installs it automatically. Internal diagnostics classify visited pages, broken same-origin links, uncaught JavaScript exceptions and failed same-origin resources within the configured page budget. The `scan` command does not invoke them yet.
 
 ## Configuration
 

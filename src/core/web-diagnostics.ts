@@ -19,7 +19,7 @@ function canonicalUrl(value: string, base?: string): URL {
   return url;
 }
 
-export class HttpLinkRunner implements Runner {
+export class WebDiagnosticsRunner implements Runner {
   constructor(private readonly browser: BrowserAdapter) {}
 
   async observe(run: RunContext): Promise<readonly Observation[]> {
@@ -97,6 +97,50 @@ export class HttpLinkRunner implements Runner {
           });
         }
 
+        if (
+          Number.isInteger(visit.javascriptErrors) &&
+          visit.javascriptErrors > 0
+        ) {
+          observations.push({
+            kind: 'javascript',
+            url: finalUrl.href,
+            observedAt,
+            outcome: 'finding',
+            message: 'Uncaught JavaScript exception observed.',
+          });
+        }
+        for (const failure of visit.resourceFailures.slice(
+          0,
+          run.config.maxPages,
+        )) {
+          let resource: URL;
+          try {
+            resource = canonicalUrl(failure.url);
+          } catch {
+            continue;
+          }
+          if (resource.origin !== target.origin) continue;
+          resource.search = '';
+          const status = failure.httpStatus;
+          if (
+            status !== undefined &&
+            (!Number.isInteger(status) || status < 400 || status > 599)
+          ) {
+            continue;
+          }
+          observations.push({
+            kind: 'resource',
+            url: resource.href,
+            sourceUrl: finalUrl.href,
+            observedAt,
+            outcome: 'finding',
+            message: status
+              ? `Resource HTTP ${status}`
+              : 'Resource request failed.',
+            ...(status ? { httpStatus: status } : {}),
+          });
+        }
+
         for (const value of visit.links) {
           let link: URL;
           try {
@@ -119,7 +163,7 @@ export class HttpLinkRunner implements Runner {
   }
 }
 
-export class HttpLinkAnalyzer implements Analyzer {
+export class WebDiagnosticsAnalyzer implements Analyzer {
   analyze(observations: readonly Observation[]): readonly CheckResult[] {
     return observations.map((item, index) => ({
       id: `${item.kind}-${index + 1}`,

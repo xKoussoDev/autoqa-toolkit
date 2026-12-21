@@ -10,5 +10,6 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 - Core runner, analyzer and reporter contracts, plus a strict, versioned run result schema.
 - A Playwright browser adapter for bounded, same-origin page visits; scan execution is not wired to the CLI yet.
 - Internal HTTP/link diagnostics for bounded same-origin pages, including source links and 4xx/5xx classification.
+- Internal capture of uncaught JavaScript exceptions and same-origin resource network or HTTP failures, with generic messages and resource query strings removed.
 
 No published releases yet.

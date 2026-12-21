@@ -7,7 +7,10 @@ import type {
   PageSession,
   RunContext,
 } from '../src/core/contracts.js';
-import { HttpLinkAnalyzer, HttpLinkRunner } from '../src/core/http-links.js';
+import {
+  WebDiagnosticsAnalyzer,
+  WebDiagnosticsRunner,
+} from '../src/core/web-diagnostics.js';
 import { checkResultSchema } from '../src/core/result.js';
 
 function runContext(targetUrl: string, maxPages = 4): RunContext {
@@ -44,10 +47,10 @@ describe('HTTP and link diagnostics', () => {
     const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
     try {
-      const observations = await new HttpLinkRunner(
+      const observations = await new WebDiagnosticsRunner(
         new PlaywrightAdapter(),
       ).observe(runContext(`${baseUrl}/`));
-      const results = new HttpLinkAnalyzer().analyze(observations);
+      const results = new WebDiagnosticsAnalyzer().analyze(observations);
       expect(results).toHaveLength(7);
       expect(results.filter((result) => result.kind === 'http')).toHaveLength(
         4,
@@ -95,6 +98,8 @@ describe('HTTP and link diagnostics', () => {
             return {
               url,
               status: 200,
+              javascriptErrors: 0,
+              resourceFailures: [],
               links:
                 url === targetUrl
                   ? [
@@ -113,8 +118,8 @@ describe('HTTP and link diagnostics', () => {
       },
     };
 
-    const results = new HttpLinkAnalyzer().analyze(
-      await new HttpLinkRunner(browser).observe(runContext(targetUrl, 2)),
+    const results = new WebDiagnosticsAnalyzer().analyze(
+      await new WebDiagnosticsRunner(browser).observe(runContext(targetUrl, 2)),
     );
     expect(visited).toEqual([targetUrl, `${targetUrl}second`]);
     expect(results.filter((result) => result.kind === 'link')).toHaveLength(1);
@@ -128,19 +133,77 @@ describe('HTTP and link diagnostics', () => {
         return {
           async visit(url) {
             if (url.endsWith('/broken')) throw new Error('secret-in-error');
-            return { url, status: 200, links: ['/broken'] };
+            return {
+              url,
+              status: 200,
+              links: ['/broken'],
+              javascriptErrors: 0,
+              resourceFailures: [],
+            };
           },
           async close() {},
         };
       },
     };
 
-    const results = new HttpLinkAnalyzer().analyze(
-      await new HttpLinkRunner(browser).observe(runContext(targetUrl, 2)),
+    const results = new WebDiagnosticsAnalyzer().analyze(
+      await new WebDiagnosticsRunner(browser).observe(runContext(targetUrl, 2)),
     );
     expect(results.filter((result) => result.status === 'error')).toHaveLength(
       2,
     );
     expect(JSON.stringify(results)).not.toContain('secret-in-error');
+  });
+
+  it('maps JavaScript and resource failures to valid checks', async () => {
+    const targetUrl = 'http://127.0.0.1:3000/';
+    const browser: BrowserAdapter = {
+      async open(): Promise<PageSession> {
+        return {
+          async visit(url) {
+            return {
+              url,
+              status: 200,
+              links: [],
+              javascriptErrors: 1,
+              resourceFailures: [
+                {
+                  url: `${targetUrl}missing.js?token=private`,
+                  httpStatus: 404,
+                },
+                { url: `${targetUrl}offline.png?token=private` },
+                { url: 'https://example.com/blocked', httpStatus: 500 },
+              ],
+            };
+          },
+          async close() {},
+        };
+      },
+    };
+
+    const results = new WebDiagnosticsAnalyzer().analyze(
+      await new WebDiagnosticsRunner(browser).observe(runContext(targetUrl, 3)),
+    );
+    expect(results).toHaveLength(4);
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        kind: 'javascript',
+        status: 'failed',
+        url: targetUrl,
+      }),
+    );
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        kind: 'resource',
+        status: 'failed',
+        url: `${targetUrl}missing.js`,
+        sourceUrl: targetUrl,
+        httpStatus: 404,
+      }),
+    );
+    for (const result of results)
+      expect(checkResultSchema.safeParse(result).success).toBe(true);
+    expect(JSON.stringify(results)).not.toContain('token=private');
+    expect(JSON.stringify(results)).not.toContain('example.com');
   });
 });
