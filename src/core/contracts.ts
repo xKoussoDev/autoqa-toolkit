@@ -35,6 +35,13 @@ export interface PageVisit {
   url: string;
   status: number;
   links: readonly string[];
+  javascriptErrors: number;
+  resourceFailures: readonly ResourceFailure[];
+}
+
+export interface ResourceFailure {
+  url: string;
+  httpStatus?: number;
 }
 
 export interface PageSession {

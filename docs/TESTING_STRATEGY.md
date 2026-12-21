@@ -4,3 +4,5 @@ Use Vitest for unit tests and deterministic local HTTP fixtures for integration 
 Playwright adapter integration tests use only ephemeral HTTP servers bound to `127.0.0.1` and Chromium headless shell. They cover same-origin redirects, blocked cross-origin redirects and POST requests, page limits, cancellation and timeout. CI installs the matching browser after `npm ci`.
 
 HTTP/link diagnostics use a local fixture with 200, 404 and 500 responses plus a link cycle. Unit tests cover page budgets, unsupported and cross-origin links, session cleanup and generic navigation errors. No mandatory test contacts an external site.
+
+JavaScript and resource diagnostics use only a local fixture with an uncaught script exception, a 404 stylesheet, a network-failed image and an intentionally blocked external image. Tests verify that failures are captured once, policy blocks are excluded, and raw exception text and resource query strings are omitted from observations.

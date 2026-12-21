@@ -2,9 +2,22 @@ import { chromium } from 'playwright';
 import type {
   BrowserAdapter,
   PageSession,
+  ResourceFailure,
   RunContext,
 } from '../core/contracts.js';
 import { parseTargetUrl } from '../core/url.js';
+
+function safeResourceUrl(value: string, origin: string): string | undefined {
+  try {
+    const url = parseTargetUrl(value);
+    if (url.origin !== origin) return undefined;
+    url.search = '';
+    url.hash = '';
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
 
 export class PlaywrightAdapter implements BrowserAdapter {
   async open(run: RunContext): Promise<PageSession> {
@@ -18,6 +31,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
         acceptDownloads: false,
         serviceWorkers: 'block',
       });
+      const policyBlocked = new WeakSet<object>();
 
       await context.route('**/*', async (route) => {
         const request = route.request();
@@ -25,6 +39,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
         try {
           url = parseTargetUrl(request.url());
         } catch {
+          policyBlocked.add(request);
           await route.abort();
           return;
         }
@@ -32,6 +47,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
           url.origin !== allowedOrigin ||
           (request.method() !== 'GET' && request.method() !== 'HEAD')
         ) {
+          policyBlocked.add(request);
           await route.abort();
           return;
         }
@@ -48,6 +64,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
             [301, 302, 303, 307, 308].includes(response.status()) &&
             parseTargetUrl(new URL(location, url).href).origin !== allowedOrigin
           ) {
+            policyBlocked.add(request);
             await route.abort();
             return;
           }
@@ -82,10 +99,50 @@ export class PlaywrightAdapter implements BrowserAdapter {
           try {
             const page = await context.newPage();
             try {
+              let javascriptErrors = 0;
+              const resourceFailures = new Map<string, ResourceFailure>();
+              const addResourceFailure = (
+                value: string,
+                httpStatus?: number,
+              ) => {
+                const safeUrl = safeResourceUrl(value, allowedOrigin);
+                if (!safeUrl) return;
+                const previous = resourceFailures.get(safeUrl);
+                if (previous?.httpStatus || (previous && !httpStatus)) return;
+                if (!previous && resourceFailures.size >= run.config.maxPages)
+                  return;
+                resourceFailures.set(safeUrl, {
+                  url: safeUrl,
+                  ...(httpStatus ? { httpStatus } : {}),
+                });
+              };
+              page.on('pageerror', () => {
+                javascriptErrors = Math.min(
+                  javascriptErrors + 1,
+                  run.config.maxPages,
+                );
+              });
+              page.on('response', (resource) => {
+                if (
+                  resource.request().resourceType() !== 'document' &&
+                  resource.status() >= 400
+                ) {
+                  addResourceFailure(resource.url(), resource.status());
+                }
+              });
+              page.on('requestfailed', (request) => {
+                if (
+                  !policyBlocked.has(request) &&
+                  request.resourceType() !== 'document' &&
+                  (request.method() === 'GET' || request.method() === 'HEAD')
+                ) {
+                  addResourceFailure(request.url());
+                }
+              });
               const response = await page.goto(url.href, {
                 signal: run.signal,
                 timeout: run.config.timeoutMs,
-                waitUntil: 'domcontentloaded',
+                waitUntil: 'load',
               });
               if (!response) {
                 throw new Error('Navigation did not return a response.');
@@ -113,7 +170,13 @@ export class PlaywrightAdapter implements BrowserAdapter {
                 },
                 { origin: allowedOrigin, limit: run.config.maxPages },
               );
-              return { url: finalUrl.href, status: response.status(), links };
+              return {
+                url: finalUrl.href,
+                status: response.status(),
+                links,
+                javascriptErrors,
+                resourceFailures: [...resourceFailures.values()],
+              };
             } finally {
               await page.close();
             }
