@@ -31,6 +31,8 @@ export interface Reporter {
   write(result: RunResult, context: RunContext): Promise<void>;
 }
 
+export class BrowserLimitError extends Error {}
+
 export class EvidenceError extends Error {}
 
 export interface PageVisit {

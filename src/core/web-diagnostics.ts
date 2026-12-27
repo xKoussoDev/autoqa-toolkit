@@ -1,4 +1,4 @@
-import { EvidenceError } from './contracts.js';
+import { BrowserLimitError, EvidenceError } from './contracts.js';
 import type {
   Analyzer,
   BrowserAdapter,
@@ -43,7 +43,11 @@ export class WebDiagnosticsRunner implements Runner {
           visit = await session.visit(page.url);
         } catch (error) {
           run.signal.throwIfAborted();
-          if (error instanceof EvidenceError) throw error;
+          if (
+            error instanceof EvidenceError ||
+            error instanceof BrowserLimitError
+          )
+            throw error;
           const observedAt = new Date().toISOString();
           observations.push({
             kind: 'http',

@@ -1,5 +1,6 @@
 import { chromium, type Page } from 'playwright';
-import { EvidenceError } from '../core/contracts.js';
+import { readResponse, RequestPool } from './browser-requests.js';
+import { BrowserLimitError, EvidenceError } from '../core/contracts.js';
 import type {
   BrowserAdapter,
   PageSession,
@@ -19,6 +20,9 @@ function safeResourceUrl(value: string, origin: string): string | undefined {
     return undefined;
   }
 }
+
+const maxRedirects = 10;
+type Navigation = { page: Page; url: string; next?: string };
 
 export class PlaywrightAdapter implements BrowserAdapter {
   constructor(
@@ -42,46 +46,90 @@ export class PlaywrightAdapter implements BrowserAdapter {
         acceptDownloads: false,
         serviceWorkers: 'block',
       });
+      const pool = new RequestPool();
+      let current: AbortController | undefined;
+      let navigation: Navigation | undefined;
+      const redirected = new WeakMap<object, string>();
       const policyBlocked = new WeakSet<object>();
 
       await context.route('**/*', async (route) => {
         const request = route.request();
         let url: URL;
+        const visit = current;
+        const abort = () => route.abort().catch(() => undefined);
         try {
           url = parseTargetUrl(request.url());
         } catch {
           policyBlocked.add(request);
-          await route.abort();
-          return;
+          return abort();
         }
+        const method = request.method();
         if (
+          !visit ||
           url.origin !== allowedOrigin ||
-          (request.method() !== 'GET' && request.method() !== 'HEAD')
+          (method !== 'GET' && method !== 'HEAD')
         ) {
           policyBlocked.add(request);
-          await route.abort();
-          return;
+          return abort();
         }
 
+        const signal = AbortSignal.any([
+          run.signal,
+          visit.signal,
+          AbortSignal.timeout(run.config.timeoutMs),
+        ]);
         try {
-          const response = await route.fetch({
-            maxRedirects: 0,
-            signal: run.signal,
-            timeout: run.config.timeoutMs,
+          await pool.run(signal, async () => {
+            const headers = await request.allHeaders();
+            let target = url;
+            for (let hop = 0; ; hop++) {
+              const response = await readResponse(
+                target,
+                method,
+                headers,
+                signal,
+              );
+              signal.throwIfAborted();
+              const location = response.headers['location'];
+              if (
+                !location ||
+                ![301, 302, 303, 307, 308].includes(response.status)
+              ) {
+                if (hop > 0) redirected.set(request, target.href);
+                await route.fulfill(response);
+                return;
+              }
+              if (hop >= maxRedirects)
+                throw new BrowserLimitError('Browser redirect limit exceeded.');
+              const next = parseTargetUrl(new URL(location, target).href);
+              if (next.origin !== allowedOrigin) {
+                policyBlocked.add(request);
+                return abort();
+              }
+              // Chromium may skip route interception after a native redirect.
+              // Restart top-level navigation to preserve the final document base URL.
+              if (
+                navigation &&
+                request.isNavigationRequest() &&
+                request.frame() === navigation.page.mainFrame() &&
+                request.url() === navigation.url
+              ) {
+                navigation.next = next.href;
+                const cookie = response.headers['set-cookie'];
+                return route.fulfill({
+                  status: 200,
+                  contentType: 'text/html',
+                  body: '<!doctype html>',
+                  headers: cookie ? { 'set-cookie': cookie } : {},
+                });
+              }
+              delete headers['cookie'];
+              target = next;
+            }
           });
-          const location = response.headers()['location'];
-          if (
-            location &&
-            [301, 302, 303, 307, 308].includes(response.status()) &&
-            parseTargetUrl(new URL(location, url).href).origin !== allowedOrigin
-          ) {
-            policyBlocked.add(request);
-            await route.abort();
-            return;
-          }
-          await route.fulfill({ response });
-        } catch {
-          await route.abort();
+        } catch (error) {
+          if (error instanceof BrowserLimitError) visit.abort(error);
+          await abort();
         }
       });
       await context.routeWebSocket('**/*', (socket) => socket.close());
@@ -107,6 +155,9 @@ export class PlaywrightAdapter implements BrowserAdapter {
 
           visits += 1;
           visiting = true;
+          const visit = new AbortController();
+          current = visit;
+          const signal = AbortSignal.any([run.signal, visit.signal]);
           try {
             const page = await context.newPage();
             try {
@@ -138,7 +189,10 @@ export class PlaywrightAdapter implements BrowserAdapter {
                   resource.request().resourceType() !== 'document' &&
                   resource.status() >= 400
                 ) {
-                  addResourceFailure(resource.url(), resource.status());
+                  addResourceFailure(
+                    redirected.get(resource.request()) ?? resource.url(),
+                    resource.status(),
+                  );
                 }
               });
               page.on('requestfailed', (request) => {
@@ -150,11 +204,35 @@ export class PlaywrightAdapter implements BrowserAdapter {
                   addResourceFailure(request.url());
                 }
               });
-              const response = await page.goto(url.href, {
-                signal: run.signal,
-                timeout: run.config.timeoutMs,
-                waitUntil: 'load',
-              });
+              const deadline = Date.now() + run.config.timeoutMs;
+              let destination = url;
+              let response;
+              for (let hop = 0; ; hop++) {
+                const timeout = deadline - Date.now();
+                if (timeout <= 0) throw new Error('Timeout during navigation.');
+                destination.hash = '';
+                const attempt: Navigation = {
+                  page,
+                  url: destination.href,
+                };
+                navigation = attempt;
+                try {
+                  response = await page.goto(destination.href, {
+                    signal,
+                    timeout,
+                    waitUntil: 'load',
+                  });
+                  if (!attempt.next) break;
+                  if (hop >= maxRedirects)
+                    throw new BrowserLimitError(
+                      'Browser redirect limit exceeded.',
+                    );
+                  destination = parseTargetUrl(attempt.next);
+                } finally {
+                  navigation = undefined;
+                }
+              }
+              signal.throwIfAborted();
               if (!response) {
                 throw new Error('Navigation did not return a response.');
               }
@@ -203,17 +281,24 @@ export class PlaywrightAdapter implements BrowserAdapter {
                   );
                 }
               }
+              signal.throwIfAborted();
               return result;
             } finally {
               await page.close();
             }
+          } catch (error) {
+            signal.throwIfAborted();
+            throw error;
           } finally {
+            current = undefined;
+            visit.abort();
             visiting = false;
           }
         },
         async close() {
           if (closed) return;
           closed = true;
+          current?.abort();
           await browser.close();
         },
       };
