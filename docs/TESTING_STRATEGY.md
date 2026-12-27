@@ -26,3 +26,9 @@ Aggregate budget tests use loopback responses to check cumulative HTTP attempts 
 Deadline tests use controlled clocks for budget reuse across visits, delayed timer delivery, cancellation precedence and timer cleanup. Loopback integration tests exercise a stalled HTTP body, cancellation during failure capture and successful completion under a shared deadline. The evidence test triggers cancellation just after exclusive manifest creation and checks that the interrupted file is removed while completed reports remain.
 
 Orchestration tests cover status precedence, empty and incomplete checks, invalid metadata and configuration, failure at each stage, cancellation before analysis and expiry during reporting. Real loopback fixtures verify that a clean page returns 0, target findings return 1, and a disconnected or stalled target returns 2. Tests compare stored reports with the returned outcomes and check that a global timeout leaves no completion manifest.
+
+## Compiled CLI boundary
+
+After `npm ci`, run `npm run build` followed by `npm run test:cli`. CI runs this check after compilation. The Node test starts a temporary listener on 127.0.0.1 and invokes the built executable in a temporary directory using separate processes. Cases cover default and valid YAML settings, credentials in the URL, an unknown YAML key, a file over 64 KiB and a missing file. Each invocation must exit with code 2, print only the expected diagnostic to stderr, leave the directory listing unchanged and make no connection to the fixture.
+
+This check is separate from Vitest and core coverage. It observes only the fixture listener and temporary working directory. See the [pre-activation review](SCAN_READINESS.md) for the remaining scope.
