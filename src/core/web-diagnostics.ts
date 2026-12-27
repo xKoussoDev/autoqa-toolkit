@@ -1,3 +1,4 @@
+import { EvidenceError } from './contracts.js';
 import type {
   Analyzer,
   BrowserAdapter,
@@ -40,8 +41,9 @@ export class WebDiagnosticsRunner implements Runner {
         let visit;
         try {
           visit = await session.visit(page.url);
-        } catch {
+        } catch (error) {
           run.signal.throwIfAborted();
+          if (error instanceof EvidenceError) throw error;
           const observedAt = new Date().toISOString();
           observations.push({
             kind: 'http',
