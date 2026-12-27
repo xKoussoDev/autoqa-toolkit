@@ -1,5 +1,6 @@
+import { checkpoint } from '../core/deadline.js';
 import { renderReports } from './offline-reports.js';
-import { lstat, mkdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Page } from 'playwright';
 import { z } from 'zod';
@@ -18,7 +19,7 @@ async function ensureDirectory(path: string) {
 
 // Never take a screenshot of untrusted pixels. Draw only coarse viewport
 // geometry in a fresh context with no target scripts, styles or storage.
-async function layoutScreenshot(page: Page, timeout: number) {
+async function layoutScreenshot(page: Page, run: RunContext) {
   const browser = page.context().browser();
   if (!browser) throw new Error('Browser unavailable.');
   const boxes = await page.locator('body *').evaluateAll((elements) =>
@@ -27,10 +28,12 @@ async function layoutScreenshot(page: Page, timeout: number) {
       return [left, top, right, bottom];
     }),
   );
+  checkpoint(run);
   const preview = await browser.newPage({
     viewport: { width: 1280, height: 720 },
   });
   try {
+    checkpoint(run);
     await preview.evaluate((rectangles) => {
       document.body.style.margin = '0';
       const canvas = document.createElement('canvas');
@@ -56,13 +59,34 @@ async function layoutScreenshot(page: Page, timeout: number) {
         ctx.strokeRect(x, y, r - x, b - y);
       }
     }, boxes);
-    return await preview.screenshot({ timeout });
+    return await preview.screenshot({ timeout: checkpoint(run) });
   } finally {
     await preview.close();
   }
 }
 
-const exclusive = { flag: 'wx', mode: 0o600 };
+async function writeArtifact(
+  run: RunContext,
+  path: string,
+  data: string | Buffer,
+) {
+  checkpoint(run);
+  // Only clean up files this call successfully created.
+  const file = await open(path, 'wx', 0o600);
+  try {
+    try {
+      checkpoint(run);
+      await file.writeFile(data, { signal: run.signal });
+    } finally {
+      await file.close();
+    }
+    checkpoint(run);
+  } catch (error) {
+    await unlink(path);
+    run.signal.throwIfAborted();
+    throw error;
+  }
+}
 
 export class LocalEvidence implements Reporter {
   private readonly urls = new Map<string, string>();
@@ -77,7 +101,7 @@ export class LocalEvidence implements Reporter {
   ) {}
 
   static async create(run: RunContext, projectRoot = process.cwd()) {
-    run.signal.throwIfAborted();
+    checkpoint(run);
     const id = z.uuid().parse(run.runId);
     const base = resolve(projectRoot, '.autoqa');
     const runs = join(base, 'runs');
@@ -85,8 +109,11 @@ export class LocalEvidence implements Reporter {
     if (resolve(projectRoot, run.artifactPath) !== directory)
       throw new Error('Invalid artifact path.');
     await ensureDirectory(base);
+    checkpoint(run);
     await ensureDirectory(runs);
+    checkpoint(run);
     await mkdir(directory, { mode: 0o700 });
+    checkpoint(run);
     return new LocalEvidence(directory, id);
   }
 
@@ -106,16 +133,16 @@ export class LocalEvidence implements Reporter {
   ) => {
     if (run.runId !== this.runId || !Number.isSafeInteger(visit) || visit < 1)
       throw new Error('Invalid evidence visit.');
-    run.signal.throwIfAborted();
+    checkpoint(run);
     const file = 'visit-' + visit + '.png';
-    const png = await layoutScreenshot(page, run.config.timeoutMs);
-    run.signal.throwIfAborted();
-    await writeFile(join(this.directory, file), png, exclusive);
+    const png = await layoutScreenshot(page, run);
+    checkpoint(run);
+    await writeArtifact(run, join(this.directory, file), png);
     this.screenshots.push({ visit, page: this.reference(url), file });
   };
 
   async write(result: RunResult, run: RunContext) {
-    run.signal.throwIfAborted();
+    checkpoint(run);
     const parsed = runResultSchema.safeParse(result);
     if (
       !parsed.success ||
@@ -143,10 +170,10 @@ export class LocalEvidence implements Reporter {
       ['failed', 'error', 'timeout'].includes(check.status),
     );
     const log = 'failures.jsonl';
-    await writeFile(
+    await writeArtifact(
+      run,
       join(this.directory, log),
       failures.map((item) => JSON.stringify(item) + '\n').join(''),
-      exclusive,
     );
     const manifest = {
       schemaVersion: 1,
@@ -163,13 +190,14 @@ export class LocalEvidence implements Reporter {
       log,
       screenshots: this.screenshots,
     };
+    checkpoint(run);
     const { html, json } = renderReports(manifest);
-    await writeFile(join(this.directory, 'report.json'), json, exclusive);
-    await writeFile(join(this.directory, 'report.html'), html, exclusive);
-    await writeFile(
+    await writeArtifact(run, join(this.directory, 'report.json'), json);
+    await writeArtifact(run, join(this.directory, 'report.html'), html);
+    await writeArtifact(
+      run,
       join(this.directory, 'manifest.json'),
       JSON.stringify(manifest, null, 2) + '\n',
-      exclusive,
     );
     this.urls.clear();
   }

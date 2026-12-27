@@ -13,10 +13,12 @@ Offline report tests open a temporary HTML file in an offline Chromium context a
 
 ## Integration and coverage
 
-Run `npm run coverage:core` after installing the matching Chromium shell. This runs the complete suite and measures only `src/core` with V8. The console shows aggregate metrics and files below full coverage. The ignored `coverage/coverage-summary.json` contains per-file counts. The Windows Node 26 browser limit review measured 73/73 lines, 76/77 statements, 7/7 functions and 61/63 branches across the core. These figures exclude adapters and the CLI.
+Run `npm run coverage:core` after installing the matching Chromium shell. This runs the complete suite and measures only `src/core` with V8. The console shows aggregate metrics and files below full coverage. The ignored `coverage/coverage-summary.json` contains per-file counts. The Windows Node 26 deadline review measured 101/101 lines, 105/106 statements, 11/11 functions and 72/74 branches across the core. These figures exclude adapters and the CLI.
 
 The mixed local fixture first verifies zero target requests from a valid CLI invocation. It then exercises the internal components directly with the same YAML file and a two-page budget. A script error, a failed stylesheet and a broken link produce four failed checks, including the linked page's HTTP check. The test compares the log, manifest and both reports, checks URL aliases, and loads both PNGs from an offline Chromium context. The fixture supplies the run outcome because public orchestration remains pending.
 
 Additional tests cover inconsistent browser results, rejected evidence writes for mismatched runs or targets, pre-write cancellation and preservation of an existing report after a write collision. Incomplete runs may contain partial output. Require a valid completion manifest before consuming a run.
 
 Browser limit tests use loopback responses at exactly 5 MiB, excessive declared lengths, chunked overflow and compressed expansion. They cover redirected stylesheets, cross-origin second hops, redirect loops, reuse after limit failures, the observed peak of concurrent transfers and cancellation during streaming. A separate pool test checks queue overflow, removal of cancelled waiters and recovery after errors.
+
+Deadline tests use controlled clocks for budget reuse across visits, delayed timer delivery, cancellation precedence and timer cleanup. Loopback integration tests exercise a stalled HTTP body, cancellation during failure capture and successful completion under a shared deadline. The evidence test triggers cancellation just after exclusive manifest creation and checks that the interrupted file is removed while completed reports remain.
