@@ -173,6 +173,8 @@ describe('HTTP and link diagnostics', () => {
                 },
                 { url: `${targetUrl}offline.png?token=private` },
                 { url: 'https://example.com/blocked', httpStatus: 500 },
+                { url: 'invalid URL' },
+                { url: targetUrl + 'bad-status', httpStatus: 600 },
               ],
             };
           },
@@ -182,7 +184,7 @@ describe('HTTP and link diagnostics', () => {
     };
 
     const results = new WebDiagnosticsAnalyzer().analyze(
-      await new WebDiagnosticsRunner(browser).observe(runContext(targetUrl, 3)),
+      await new WebDiagnosticsRunner(browser).observe(runContext(targetUrl, 5)),
     );
     expect(results).toHaveLength(4);
     expect(results).toContainEqual(
@@ -206,4 +208,38 @@ describe('HTTP and link diagnostics', () => {
     expect(JSON.stringify(results)).not.toContain('token=private');
     expect(JSON.stringify(results)).not.toContain('example.com');
   });
+});
+
+describe('diagnostic boundaries', () => {
+  it.each([
+    ['http://localhost:3000/', 200, 'Cross-origin page result'],
+    ['http://127.0.0.1:3000/', 600, 'Invalid HTTP status'],
+  ] as const)(
+    'rejects an inconsistent browser response from %s with status %i and closes the session',
+    async (url, status, message) => {
+      let closed = false;
+      const runner = new WebDiagnosticsRunner({
+        async open() {
+          return {
+            async visit() {
+              return {
+                url,
+                status,
+                links: [],
+                javascriptErrors: 0,
+                resourceFailures: [],
+              };
+            },
+            async close() {
+              closed = true;
+            },
+          };
+        },
+      });
+      await expect(
+        runner.observe(runContext('http://127.0.0.1:3000/')),
+      ).rejects.toThrow(message);
+      expect(closed).toBe(true);
+    },
+  );
 });

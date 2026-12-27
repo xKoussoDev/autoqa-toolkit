@@ -1,5 +1,11 @@
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+import { loadConfig } from '../src/adapters/config-file.js';
+import { createProgram } from '../src/cli.js';
+import type { RunResult } from '../src/core/result.js';
 import { randomUUID } from 'node:crypto';
 import {
+  writeFile,
   mkdtemp,
   readFile,
   readdir,
@@ -156,3 +162,176 @@ it('saves only failure layouts, a redacted log and a correlated manifest', async
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }, 45000);
+
+function completedRun(): RunResult {
+  const now = new Date().toISOString();
+  return {
+    schemaVersion: 1,
+    runId: run.runId,
+    toolVersion: '0.1.0-dev.0',
+    targetUrl: run.targetUrl,
+    startedAt: now,
+    finishedAt: now,
+    status: 'passed',
+    results: [],
+  };
+}
+
+it('rejects mismatched results and cancellation before persisting any output', async () => {
+  const evidence = await LocalEvidence.create(run, root);
+  const result = completedRun();
+  await expect(
+    evidence.write({ ...result, runId: randomUUID() }, run),
+  ).rejects.toThrow('Invalid evidence result');
+  await expect(
+    evidence.write({ ...result, targetUrl: run.targetUrl + 'other' }, run),
+  ).rejects.toThrow('Invalid evidence result');
+  await expect(
+    evidence.write(result, { ...run, signal: AbortSignal.abort() }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(await readdir(join(root, run.artifactPath))).toEqual([]);
+});
+
+it('preserves a pre-existing report and leaves interrupted output without a completion manifest', async () => {
+  const evidence = await LocalEvidence.create(run, root);
+  const dir = join(root, run.artifactPath);
+  const path = join(dir, 'report.html');
+  await writeFile(path, 'existing');
+  await expect(evidence.write(completedRun(), run)).rejects.toMatchObject({
+    code: 'EEXIST',
+  });
+  expect(await readFile(path, 'utf8')).toBe('existing');
+  expect(await readdir(dir)).not.toContain('manifest.json');
+});
+
+it('keeps CLI validation offline and carries mixed diagnostics into private offline reports', async () => {
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    const url = request.url ?? '';
+    requests.push(url);
+    if (url.startsWith('/private-style')) {
+      response
+        .writeHead(500, { 'content-type': 'text/css' })
+        .end('/* private-response */');
+    } else if (url.startsWith('/private-missing')) {
+      response
+        .writeHead(404, { 'content-type': 'text/html' })
+        .end('<p>private-page</p>');
+    } else {
+      response.writeHead(200, { 'content-type': 'text/html' }).end(`
+ <link rel="stylesheet" href="/private-style?private-query">
+ <a href="/private-missing#private-anchor">Missing</a>
+ <a href="/outside-budget">Beyond budget</a>
+ <script>throw new Error("private-exception")</script>`);
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    run.targetUrl =
+      'http://127.0.0.1:' +
+      (server.address() as AddressInfo).port +
+      '/private-start?private-token';
+    const configPath = join(root, 'autoqa.yaml');
+    await writeFile(
+      configPath,
+      'schemaVersion: 1\nmaxPages: 2\ntimeoutMs: 15000\n',
+    );
+    const cli = createProgram();
+    let stderr = '';
+    cli.commands
+      .find((c) => c.name() === 'scan')!
+      .exitOverride()
+      .configureOutput({
+        writeErr: (text) => {
+          stderr += text;
+        },
+      });
+    await expect(
+      cli.parseAsync([
+        'node',
+        'autoqa',
+        'scan',
+        run.targetUrl,
+        '--config',
+        configPath,
+      ]),
+    ).rejects.toMatchObject({ exitCode: 2 });
+    expect(stderr).toContain('not available yet');
+    expect(stderr).not.toContain('private-');
+    expect(requests).toEqual([]);
+    run.config = await loadConfig(configPath);
+    const evidence = await LocalEvidence.create(run, root);
+    const startedAt = new Date().toISOString();
+    const observations = await new WebDiagnosticsRunner(
+      new PlaywrightAdapter(evidence.capture),
+    ).observe(run);
+    const results = [...new WebDiagnosticsAnalyzer().analyze(observations)];
+    expect(requests).not.toContain('/outside-budget');
+    expect(
+      results.map(({ kind, status, httpStatus }) => [kind, status, httpStatus]),
+    ).toEqual([
+      ['http', 'passed', 200],
+      ['javascript', 'failed', undefined],
+      ['resource', 'failed', 500],
+      ['http', 'failed', 404],
+      ['link', 'failed', 404],
+    ]);
+    await evidence.write(
+      { ...completedRun(), startedAt, status: 'failed', results },
+      run,
+    );
+    const dir = join(root, run.artifactPath);
+    const read = (file: string) => readFile(join(dir, file), 'utf8');
+    const [manifest, log, json, html] = await Promise.all([
+      read('manifest.json'),
+      read('failures.jsonl'),
+      read('report.json'),
+      read('report.html'),
+    ]);
+    expect([manifest, log, json, html].join('')).not.toMatch(
+      /private-|127\.0\.0\.1/,
+    );
+    const report = JSON.parse(json);
+    expect(report.checks).toEqual(JSON.parse(manifest).checks);
+    expect(report.checks[4].source).toBe(report.target);
+    expect(report.checks[4].target).toBe(report.checks[3].target);
+    expect(
+      log
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line)),
+    ).toEqual(report.checks.slice(1));
+    const browser = await chromium.launch({ timeout: 15000 });
+    try {
+      const page = await browser.newPage({ offline: true });
+      const loaded: string[] = [];
+      page.on('request', (request) => loaded.push(request.url()));
+      const local = (name: string) => pathToFileURL(join(dir, name)).href;
+      await page.goto(local('report.html'));
+      expect(await page.locator('tbody tr').count()).toBe(report.total);
+      expect(await page.locator('[data-count="failed"]').textContent()).toBe(
+        String(report.counts.failed),
+      );
+      const links = await page
+        .locator('a')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => (node as HTMLAnchorElement).href),
+        );
+      expect(links).toEqual([local('visit-1.png'), local('visit-2.png')]);
+      for (const link of links) {
+        await page.goto(link);
+        expect(
+          await page
+            .locator('img')
+            .evaluate((img) => (img as HTMLImageElement).naturalWidth),
+        ).toBeGreaterThan(0);
+      }
+      expect(loaded).toEqual([local('report.html'), ...links]);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}, 60000);
