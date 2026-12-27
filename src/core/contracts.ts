@@ -31,6 +31,8 @@ export interface Reporter {
   write(result: RunResult, context: RunContext): Promise<void>;
 }
 
+export class EvidenceError extends Error {}
+
 export interface PageVisit {
   url: string;
   status: number;

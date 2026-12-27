@@ -6,3 +6,5 @@ Playwright adapter integration tests use only ephemeral HTTP servers bound to `1
 HTTP/link diagnostics use a local fixture with 200, 404 and 500 responses plus a link cycle. Unit tests cover page budgets, unsupported and cross-origin links, session cleanup and generic navigation errors. No mandatory test contacts an external site.
 
 JavaScript and resource diagnostics use only a local fixture with an uncaught script exception, a 404 stylesheet, a network-failed image and an intentionally blocked external image. Tests verify that failures are captured once, policy blocks are excluded, and raw exception text and resource query strings are omitted from observations.
+
+Evidence tests create temporary project roots and use a loopback fixture. Two failures with equivalent geometry but different content and colors must produce identical layout PNGs. Tests check manifest and log correlation, sensitive fields, path traversal, linked directories, collisions and evidence error propagation. Verify exclusion with `git check-ignore .autoqa/runs/example/manifest.json` and confirm `git ls-files .autoqa` is empty.

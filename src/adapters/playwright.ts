@@ -1,4 +1,5 @@
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
+import { EvidenceError } from '../core/contracts.js';
 import type {
   BrowserAdapter,
   PageSession,
@@ -20,7 +21,17 @@ function safeResourceUrl(value: string, origin: string): string | undefined {
 }
 
 export class PlaywrightAdapter implements BrowserAdapter {
+  constructor(
+    private readonly captureFailure?: (
+      page: Page,
+      run: RunContext,
+      visit: number,
+      url: string,
+    ) => Promise<void>,
+  ) {}
+
   async open(run: RunContext): Promise<PageSession> {
+    const capture = this.captureFailure;
     const allowedOrigin = parseTargetUrl(run.targetUrl).origin;
     run.signal.throwIfAborted();
 
@@ -170,13 +181,29 @@ export class PlaywrightAdapter implements BrowserAdapter {
                 },
                 { origin: allowedOrigin, limit: run.config.maxPages },
               );
-              return {
+              const result = {
                 url: finalUrl.href,
                 status: response.status(),
                 links,
                 javascriptErrors,
                 resourceFailures: [...resourceFailures.values()],
               };
+              if (
+                capture &&
+                (result.status >= 400 ||
+                  result.javascriptErrors ||
+                  result.resourceFailures.length)
+              ) {
+                try {
+                  await capture(page, run, visits, result.url);
+                } catch {
+                  run.signal.throwIfAborted();
+                  throw new EvidenceError(
+                    'Failure screenshot could not be saved.',
+                  );
+                }
+              }
+              return result;
             } finally {
               await page.close();
             }
