@@ -20,3 +20,9 @@ Create one `LocalEvidence` reporter per run with a trusted project root, a fresh
 The reporter rejects linked parent directories and existing run directories, uses exclusive file creation and writes the manifest last. Use a private workspace without concurrent untrusted local writers. Interrupted runs may leave incomplete files. Treat unreadable or missing manifests as incomplete.
 
 Manifest v1 records run metadata, numeric scan limits, indexed check summaries, a JSON Lines failure log filename and screenshot references. URL aliases are scoped to one run. Free-form messages, check IDs and raw URLs never enter these files. In-memory diagnostics still contain sensitive URLs. PNGs show the approximate layout of up to 256 body descendants on an eight-pixel grid in a clean browser context. Original page pixels are never captured. Text-only pages can produce blank layouts. Geometry and timing can still reveal information. Keep all artifacts private.
+
+## Offline reports (internal)
+
+Before writing the completion manifest, `LocalEvidence.write` creates `report.json` and `report.html` exclusively in the same run directory. Both use one in-memory projection of the redacted checks. The JSON report has its own schema version (1), run ID, tool version, start and finish timestamps, run status, target alias, total, counts, checks and screenshot references. Each check contributes once to its lifecycle status, including zero counts for unused statuses. HTTP and link checks for the same destination count separately. The run status comes from the validated result.
+
+The HTML embeds CSS, escapes dynamic text and restricts layout links to local visit PNG filenames. It needs no server, JavaScript or network. Keep the directory together for image links. Raw results remain in memory. The CLI still only validates inputs.

@@ -1,3 +1,4 @@
+import { renderReports } from './offline-reports.js';
 import { lstat, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Page } from 'playwright';
@@ -162,6 +163,9 @@ export class LocalEvidence implements Reporter {
       log,
       screenshots: this.screenshots,
     };
+    const { html, json } = renderReports(manifest);
+    await writeFile(join(this.directory, 'report.json'), json, exclusive);
+    await writeFile(join(this.directory, 'report.html'), html, exclusive);
     await writeFile(
       join(this.directory, 'manifest.json'),
       JSON.stringify(manifest, null, 2) + '\n',
