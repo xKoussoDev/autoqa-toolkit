@@ -22,7 +22,7 @@ The development package is private and named `autoqa-toolkit`; its CLI command i
 
 The local browser tests use Playwright's Chromium headless shell. Install it once after `npm ci`; CI installs it automatically. Internal diagnostics classify visited pages, broken same-origin links, uncaught JavaScript exceptions and failed same-origin resources within the configured page budget. The `scan` command does not invoke them yet.
 
-Internal evidence storage writes a manifest, a redacted failure log and layout-only PNGs under Git-ignored `.autoqa/runs/<uuid>/`. Keep these files private. See [evidence limitations](docs/ARCHITECTURE.md#local-evidence-internal). The CLI does not create artifacts yet.
+Internal evidence storage writes a manifest, a redacted failure log, layout-only PNGs and offline HTML/JSON reports under Git-ignored `.autoqa/runs/<uuid>/`. Open `report.html` locally or read `report.json` for matching check totals by status. Keep these files private and together for relative image links. See [evidence limitations](docs/ARCHITECTURE.md#local-evidence-internal). The CLI does not create artifacts yet.
 
 ## Configuration
 

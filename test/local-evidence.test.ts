@@ -122,6 +122,8 @@ it('saves only failure layouts, a redacted log and a correlated manifest', async
     expect((await readdir(dir)).sort()).toEqual([
       'failures.jsonl',
       'manifest.json',
+      'report.html',
+      'report.json',
       'visit-2.png',
       'visit-3.png',
     ]);
@@ -132,6 +134,14 @@ it('saves only failure layouts, a redacted log and a correlated manifest', async
     const log = await readFile(join(dir, 'failures.jsonl'), 'utf8');
     expect(manifest + log).not.toMatch(/private-|127\.0\.0\.1/);
     const data = JSON.parse(manifest);
+    const html = await readFile(join(dir, 'report.html'), 'utf8');
+    const json = await readFile(join(dir, 'report.json'), 'utf8');
+    expect(html + json).not.toMatch(/private-|127\.0\.0\.1/);
+    const report = JSON.parse(json);
+    expect(report.checks).toEqual(data.checks);
+    expect(report.screenshots).toEqual(data.screenshots);
+    expect(report.counts).toMatchObject({ passed: 1, failed: 4 });
+    expect(html).toContain('href="visit-2.png"');
     expect(data.runId).toBe(run.runId);
     expect(data.checks).toHaveLength(5);
     expect(data.screenshots[0].page).toBe(data.checks[1].target);

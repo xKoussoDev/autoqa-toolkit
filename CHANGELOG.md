@@ -12,5 +12,6 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 - Internal HTTP/link diagnostics for bounded same-origin pages, including source links and 4xx/5xx classification.
 - Internal capture of uncaught JavaScript exceptions and same-origin resource network or HTTP failures, with generic messages and resource query strings removed.
 - Internal local evidence storage with per-run URL aliases, a failure log, layout-only screenshots and a versioned manifest.
+- Offline HTML and JSON reports with matching check totals and local failure layout links for internal runs.
 
 No published releases yet.
