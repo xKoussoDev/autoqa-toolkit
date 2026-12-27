@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  platform:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -35,3 +35,9 @@ jobs:
       - run: npm test -- --no-file-parallelism
       - run: npm run build
       - run: node dist/bin.js --help
+  verify:
+    needs: platform
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.platform.result }}" = success
