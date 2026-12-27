@@ -10,3 +10,11 @@ JavaScript and resource diagnostics use only a local fixture with an uncaught sc
 Evidence tests create temporary project roots and use a loopback fixture. Two failures with equivalent geometry but different content and colors must produce identical layout PNGs. Tests check manifest and log correlation, sensitive fields, path traversal, linked directories, collisions and evidence error propagation. Verify exclusion with `git check-ignore .autoqa/runs/example/manifest.json` and confirm `git ls-files .autoqa` is empty.
 
 Offline report tests open a temporary HTML file in an offline Chromium context and compare the DOM totals with parsed JSON and independent counts for every check status. They verify escaped markup, no external requests, empty runs and rejection of unsafe layout filenames. The local evidence fixture also checks both files against the manifest and tests redaction.
+
+## Integration and coverage
+
+Run `npm run coverage:core` after installing the matching Chromium shell. This runs the complete suite and measures only `src/core` with V8. The console shows aggregate metrics and files below full coverage. The ignored `coverage/coverage-summary.json` contains per-file counts. The Windows Node 26 integration review measured 72/72 lines, 76/77 statements, 7/7 functions and 59/61 branches across the core. These figures exclude adapters and the CLI.
+
+The mixed local fixture first verifies zero target requests from a valid CLI invocation. It then exercises the internal components directly with the same YAML file and a two-page budget. A script error, a failed stylesheet and a broken link produce four failed checks, including the linked page's HTTP check. The test compares the log, manifest and both reports, checks URL aliases, and loads both PNGs from an offline Chromium context. The fixture supplies the run outcome because public orchestration remains pending.
+
+Additional tests cover inconsistent browser results, rejected evidence writes for mismatched runs or targets, pre-write cancellation and preservation of an existing report after a write collision. Incomplete runs may contain partial output. Require a valid completion manifest before consuming a run.
