@@ -35,6 +35,7 @@ jobs:
       - run: npm test -- --no-file-parallelism
       - run: npm run build
       - run: node dist/bin.js --help
+      - run: npm run test:cli
   verify:
     needs: platform
     if: ${{ always() }}
