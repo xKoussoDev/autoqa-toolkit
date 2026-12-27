@@ -8,7 +8,7 @@ The current CLI validates input only. The integration suite uses synthetic loopb
 ### Before enabling scans
 
 - Keep the [browser request limits](docs/ARCHITECTURE.md#browser-request-limits) in place. They bound individual intercepted HTTP bodies and simultaneous transfers per session. Total traffic, script execution, rendering memory and process isolation require separate safeguards.
-- Use one [run deadline](docs/ARCHITECTURE.md#run-deadline-and-cancellation) across the full workflow. Future CLI orchestration must supply the budget and pass through user cancellation. Keep runner failures separate from target findings when assigning outcomes and exit codes.
+- Use one [run deadline](docs/ARCHITECTURE.md#run-deadline-and-cancellation) across the full workflow. Future CLI orchestration must supply the budget and pass through user cancellation. Preserve the [internal exit codes](docs/ARCHITECTURE.md#internal-orchestration-and-exit-codes) and keep raw observations and adapter errors out of CLI output.
 - Use only authorized targets in an isolated environment. Browser routing is a request filter with limited scope. It does not isolate untrusted scripts from the host.
 
 ### Handling artifacts

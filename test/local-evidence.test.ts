@@ -1,3 +1,5 @@
+import { orchestrateRun } from '../src/core/orchestrate.js';
+import packageJson from '../package.json' with { type: 'json' };
 import { withRunDeadline } from '../src/core/deadline.js';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -262,32 +264,9 @@ it('keeps CLI validation offline and carries mixed diagnostics into private offl
     expect(stderr).not.toContain('private-');
     expect(requests).toEqual([]);
     run.config = await loadConfig(configPath);
-    await withRunDeadline(run, 45000, async (context) => {
-      const evidence = await LocalEvidence.create(context, root);
-      const startedAt = new Date().toISOString();
-      const observations = await new WebDiagnosticsRunner(
-        new PlaywrightAdapter(evidence.capture),
-      ).observe(context);
-      const results = [...new WebDiagnosticsAnalyzer().analyze(observations)];
-      expect(requests).not.toContain('/outside-budget');
-      expect(
-        results.map(({ kind, status, httpStatus }) => [
-          kind,
-          status,
-          httpStatus,
-        ]),
-      ).toEqual([
-        ['http', 'passed', 200],
-        ['javascript', 'failed', undefined],
-        ['resource', 'failed', 500],
-        ['http', 'failed', 404],
-        ['link', 'failed', 404],
-      ]);
-      await evidence.write(
-        { ...completedRun(), startedAt, status: 'failed', results },
-        context,
-      );
-    });
+    const outcome = await orchestrateRun(run, localOptions(45000));
+    expect(outcome).toEqual({ status: 'failed', exitCode: 1 });
+    expect(requests).not.toContain('/outside-budget');
     const dir = join(root, run.artifactPath);
     const read = (file: string) => readFile(join(dir, file), 'utf8');
     const [manifest, log, json, html] = await Promise.all([
@@ -300,6 +279,15 @@ it('keeps CLI validation offline and carries mixed diagnostics into private offl
       /private-|127\.0\.0\.1/,
     );
     const report = JSON.parse(json);
+    expect(report.status).toBe(outcome.status);
+    expect(report.toolVersion).toBe(packageJson.version);
+    expect(report.checks).toMatchObject([
+      { kind: 'http', status: 'passed', httpStatus: 200 },
+      { kind: 'javascript', status: 'failed' },
+      { kind: 'resource', status: 'failed', httpStatus: 500 },
+      { kind: 'http', status: 'failed', httpStatus: 404 },
+      { kind: 'link', status: 'failed', httpStatus: 404 },
+    ]);
     expect(report.checks).toEqual(JSON.parse(manifest).checks);
     expect(report.checks[4].source).toBe(report.target);
     expect(report.checks[4].target).toBe(report.checks[3].target);
@@ -382,15 +370,10 @@ it('stops stalled navigation at the run deadline and closes the connection witho
   try {
     run.targetUrl =
       'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/';
-    await expect(
-      withRunDeadline(run, 8000, async (context) => {
-        const evidence = await LocalEvidence.create(context, root);
-        await new WebDiagnosticsRunner(
-          new PlaywrightAdapter(evidence.capture),
-        ).observe(context);
-        await evidence.write(completedRun(), context);
-      }),
-    ).rejects.toMatchObject({ name: 'TimeoutError' });
+    await expect(orchestrateRun(run, localOptions(8000))).resolves.toEqual({
+      status: 'timeout',
+      exitCode: 2,
+    });
     expect(contacted).toBe(true);
     await expect.poll(() => disconnected).toBe(true);
     expect(await readdir(join(root, run.artifactPath))).toEqual([]);
@@ -399,3 +382,55 @@ it('stops stalled navigation at the run deadline and closes the connection witho
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }, 30000);
+
+function localOptions(budgetMs: number) {
+  return {
+    budgetMs,
+    toolVersion: packageJson.version,
+    async prepare(context: RunContext) {
+      const reporter = await LocalEvidence.create(context, root);
+      return {
+        reporter,
+        runner: new WebDiagnosticsRunner(
+          new PlaywrightAdapter(reporter.capture),
+        ),
+        analyzer: new WebDiagnosticsAnalyzer(),
+      };
+    },
+  };
+}
+
+it.each([
+  ['clean', 'passed', 0],
+  ['disconnected', 'error', 2],
+] as const)(
+  'reports a %s loopback target through the orchestrator',
+  async (mode, status, exitCode) => {
+    const server = createServer((_request, response) => {
+      if (mode === 'disconnected') response.destroy();
+      else
+        response
+          .writeHead(200, { 'content-type': 'text/html' })
+          .end('<p>Ready</p>');
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    try {
+      run.targetUrl =
+        'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/';
+      const outcome = await orchestrateRun(run, localOptions(25000));
+      expect(outcome).toEqual({ status, exitCode });
+      const report = JSON.parse(
+        await readFile(join(root, run.artifactPath, 'report.json'), 'utf8'),
+      );
+      expect(report.status).toBe(status);
+      expect(report.total).toBe(1);
+      expect(report.counts[status]).toBe(1);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  },
+  35000,
+);

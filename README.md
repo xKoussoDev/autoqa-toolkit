@@ -44,6 +44,8 @@ timeoutMs: 30000
 
 The schema version is required in a file. Unknown keys, YAML aliases, invalid limits and URLs with embedded credentials are rejected. Without a file, the shown limits are used by default. The command currently validates input and exits with code 2 because scan execution is not implemented yet; it does not contact the target.
 
+The [internal orchestrator](docs/ARCHITECTURE.md#internal-orchestration-and-exit-codes) returns 0 for a clean run, 1 for target findings and 2 for execution problems. These outcomes are tested with local fixtures. The CLI does not invoke the orchestrator.
+
 ## Project status
 
 The planned v0.1.0 release will provide validated configuration, web diagnostics, evidence and reports. AI is optional and deferred. See the [community roadmap](ROADMAP.md), [master specification](docs/MASTER_PRODUCT_SPECIFICATION.md), [architecture](docs/ARCHITECTURE.md) and [contributing guide](CONTRIBUTING.md).
