@@ -1,3 +1,4 @@
+import { checkpoint } from './deadline.js';
 import { BrowserLimitError, EvidenceError } from './contracts.js';
 import type {
   Analyzer,
@@ -24,6 +25,7 @@ export class WebDiagnosticsRunner implements Runner {
   constructor(private readonly browser: BrowserAdapter) {}
 
   async observe(run: RunContext): Promise<readonly Observation[]> {
+    checkpoint(run);
     const target = canonicalUrl(run.targetUrl);
     const queue: QueuedPage[] = [{ url: target.href }];
     const scheduled = new Set([target.href]);
@@ -33,7 +35,7 @@ export class WebDiagnosticsRunner implements Runner {
 
     try {
       while (queue.length > 0 && visits < run.config.maxPages) {
-        run.signal.throwIfAborted();
+        checkpoint(run);
         const page = queue.shift();
         if (!page) break;
         visits += 1;
@@ -42,7 +44,7 @@ export class WebDiagnosticsRunner implements Runner {
         try {
           visit = await session.visit(page.url);
         } catch (error) {
-          run.signal.throwIfAborted();
+          checkpoint(run);
           if (
             error instanceof EvidenceError ||
             error instanceof BrowserLimitError
@@ -69,6 +71,7 @@ export class WebDiagnosticsRunner implements Runner {
           continue;
         }
 
+        checkpoint(run);
         const finalUrl = canonicalUrl(visit.url);
         if (finalUrl.origin !== target.origin) {
           throw new Error('Cross-origin page result is not allowed.');
@@ -165,6 +168,7 @@ export class WebDiagnosticsRunner implements Runner {
       await session.close();
     }
 
+    checkpoint(run);
     return observations;
   }
 }

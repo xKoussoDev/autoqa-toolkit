@@ -1,3 +1,4 @@
+import { checkpoint } from '../core/deadline.js';
 import { chromium, type Page } from 'playwright';
 import { readResponse, RequestPool } from './browser-requests.js';
 import { BrowserLimitError, EvidenceError } from '../core/contracts.js';
@@ -37,11 +38,24 @@ export class PlaywrightAdapter implements BrowserAdapter {
   async open(run: RunContext): Promise<PageSession> {
     const capture = this.captureFailure;
     const allowedOrigin = parseTargetUrl(run.targetUrl).origin;
-    run.signal.throwIfAborted();
 
-    const browser = await chromium.launch({ timeout: run.config.timeoutMs });
+    const browser = await chromium
+      .launch({ timeout: checkpoint(run) })
+      .catch((error) => {
+        checkpoint(run);
+        throw error;
+      });
+    let closing: Promise<void> | undefined;
+    const closeBrowser = () => {
+      run.signal.removeEventListener('abort', onAbort);
+      return (closing ??= browser.close());
+    };
+    const onAbort = () => {
+      void closeBrowser().catch(() => undefined);
+    };
+    run.signal.addEventListener('abort', onAbort, { once: true });
     try {
-      run.signal.throwIfAborted();
+      checkpoint(run);
       const context = await browser.newContext({
         acceptDownloads: false,
         serviceWorkers: 'block',
@@ -134,6 +148,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
       });
       await context.routeWebSocket('**/*', (socket) => socket.close());
 
+      checkpoint(run);
       let visits = 0;
       let visiting = false;
       let closed = false;
@@ -151,7 +166,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
           if (visits >= run.config.maxPages) {
             throw new Error('Page limit exceeded.');
           }
-          run.signal.throwIfAborted();
+          checkpoint(run);
 
           visits += 1;
           visiting = true;
@@ -204,11 +219,11 @@ export class PlaywrightAdapter implements BrowserAdapter {
                   addResourceFailure(request.url());
                 }
               });
-              const deadline = Date.now() + run.config.timeoutMs;
+              const deadline = performance.now() + checkpoint(run);
               let destination = url;
               let response;
               for (let hop = 0; ; hop++) {
-                const timeout = deadline - Date.now();
+                const timeout = Math.ceil(deadline - performance.now());
                 if (timeout <= 0) throw new Error('Timeout during navigation.');
                 destination.hash = '';
                 const attempt: Navigation = {
@@ -273,9 +288,10 @@ export class PlaywrightAdapter implements BrowserAdapter {
                   result.resourceFailures.length)
               ) {
                 try {
-                  await capture(page, run, visits, result.url);
+                  signal.throwIfAborted();
+                  await capture(page, { ...run, signal }, visits, result.url);
                 } catch {
-                  run.signal.throwIfAborted();
+                  checkpoint(run);
                   throw new EvidenceError(
                     'Failure screenshot could not be saved.',
                   );
@@ -287,6 +303,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
               await page.close();
             }
           } catch (error) {
+            checkpoint(run);
             signal.throwIfAborted();
             throw error;
           } finally {
@@ -299,11 +316,12 @@ export class PlaywrightAdapter implements BrowserAdapter {
           if (closed) return;
           closed = true;
           current?.abort();
-          await browser.close();
+          await closeBrowser();
         },
       };
     } catch (error) {
-      await browser.close();
+      await closeBrowser();
+      checkpoint(run);
       throw error;
     }
   }

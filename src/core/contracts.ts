@@ -6,6 +6,7 @@ export interface RunContext {
   targetUrl: string;
   config: ScanConfig;
   signal: AbortSignal;
+  remainingMs?: () => number;
   artifactPath: string;
 }
 

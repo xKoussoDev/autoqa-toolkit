@@ -1,3 +1,5 @@
+import { withRunDeadline } from '../src/core/deadline.js';
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { loadConfig } from '../src/adapters/config-file.js';
@@ -260,26 +262,32 @@ it('keeps CLI validation offline and carries mixed diagnostics into private offl
     expect(stderr).not.toContain('private-');
     expect(requests).toEqual([]);
     run.config = await loadConfig(configPath);
-    const evidence = await LocalEvidence.create(run, root);
-    const startedAt = new Date().toISOString();
-    const observations = await new WebDiagnosticsRunner(
-      new PlaywrightAdapter(evidence.capture),
-    ).observe(run);
-    const results = [...new WebDiagnosticsAnalyzer().analyze(observations)];
-    expect(requests).not.toContain('/outside-budget');
-    expect(
-      results.map(({ kind, status, httpStatus }) => [kind, status, httpStatus]),
-    ).toEqual([
-      ['http', 'passed', 200],
-      ['javascript', 'failed', undefined],
-      ['resource', 'failed', 500],
-      ['http', 'failed', 404],
-      ['link', 'failed', 404],
-    ]);
-    await evidence.write(
-      { ...completedRun(), startedAt, status: 'failed', results },
-      run,
-    );
+    await withRunDeadline(run, 45000, async (context) => {
+      const evidence = await LocalEvidence.create(context, root);
+      const startedAt = new Date().toISOString();
+      const observations = await new WebDiagnosticsRunner(
+        new PlaywrightAdapter(evidence.capture),
+      ).observe(context);
+      const results = [...new WebDiagnosticsAnalyzer().analyze(observations)];
+      expect(requests).not.toContain('/outside-budget');
+      expect(
+        results.map(({ kind, status, httpStatus }) => [
+          kind,
+          status,
+          httpStatus,
+        ]),
+      ).toEqual([
+        ['http', 'passed', 200],
+        ['javascript', 'failed', undefined],
+        ['resource', 'failed', 500],
+        ['http', 'failed', 404],
+        ['link', 'failed', 404],
+      ]);
+      await evidence.write(
+        { ...completedRun(), startedAt, status: 'failed', results },
+        context,
+      );
+    });
     const dir = join(root, run.artifactPath);
     const read = (file: string) => readFile(join(dir, file), 'utf8');
     const [manifest, log, json, html] = await Promise.all([
@@ -335,3 +343,59 @@ it('keeps CLI validation offline and carries mixed diagnostics into private offl
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }, 60000);
+
+it('removes an interrupted manifest while retaining previously completed reports', async () => {
+  const evidence = await LocalEvidence.create(run, root);
+  const dir = join(root, run.artifactPath);
+  const controller = new AbortController();
+  const context = {
+    ...run,
+    signal: controller.signal,
+    remainingMs() {
+      if (existsSync(join(dir, 'manifest.json'))) controller.abort();
+      return 1000;
+    },
+  };
+  await expect(
+    withRunDeadline(context, 5000, (scoped) =>
+      evidence.write(completedRun(), scoped),
+    ),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect((await readdir(dir)).sort()).toEqual([
+    'failures.jsonl',
+    'report.html',
+    'report.json',
+  ]);
+});
+
+it('stops stalled navigation at the run deadline and closes the connection without a manifest', async () => {
+  let contacted = false;
+  let disconnected = false;
+  const server = createServer((_request, response) => {
+    contacted = true;
+    response.on('close', () => {
+      disconnected = true;
+    });
+    response.writeHead(200, { 'content-type': 'text/html' }).write('pending');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    run.targetUrl =
+      'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/';
+    await expect(
+      withRunDeadline(run, 8000, async (context) => {
+        const evidence = await LocalEvidence.create(context, root);
+        await new WebDiagnosticsRunner(
+          new PlaywrightAdapter(evidence.capture),
+        ).observe(context);
+        await evidence.write(completedRun(), context);
+      }),
+    ).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(contacted).toBe(true);
+    await expect.poll(() => disconnected).toBe(true);
+    expect(await readdir(join(root, run.artifactPath))).toEqual([]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}, 30000);

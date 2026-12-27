@@ -1,3 +1,4 @@
+import { withRunDeadline } from '../src/core/deadline.js';
 import { gzipSync } from 'node:zlib';
 import {
   maxResponseBytes,
@@ -433,3 +434,25 @@ describe('browser request limits', () => {
     expect(started).toBe(true);
   });
 });
+
+it('closes Chromium during capture and preserves the caller cancellation reason', async () => {
+  const base = await startServer((_req, res) =>
+    res.writeHead(404, { 'content-type': 'text/html' }).end('<p>Missing</p>'),
+  );
+  const controller = new AbortController();
+  const reason = new Error('Cancelled by caller');
+  const run = runContext(base, { signal: controller.signal, timeoutMs: 15000 });
+  let closed = false;
+  const adapter = new PlaywrightAdapter(async (page, context) => {
+    const closing = page.waitForEvent('close', { timeout: 5000 });
+    controller.abort(reason);
+    await closing;
+    closed = page.isClosed();
+    context.signal.throwIfAborted();
+  });
+  const runner = new WebDiagnosticsRunner(adapter);
+  await expect(
+    withRunDeadline(run, 20000, (context) => runner.observe(context)),
+  ).rejects.toBe(reason);
+  expect(closed).toBe(true);
+}, 30000);
