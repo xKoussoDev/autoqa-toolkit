@@ -7,7 +7,7 @@ Configuration validation is independent of filesystem access; a CLI-side adapter
 
 The core contracts live in `src/core/contracts.ts`. `RunContext` carries the run ID, target URL, validated configuration, cancellation signal and artifact path. A `Runner` returns read-only typed `Observation` values; an `Analyzer` maps them to check results; a `Reporter` writes a completed run result. An internal web diagnostics runner uses the browser adapter, but the CLI has no scan orchestrator or report writer yet.
 
-`src/core/result.ts` defines the JSON result schema (`schemaVersion: 1`). Each check records its kind, lifecycle status, checked URL, optional source URL and HTTP status, observation time and message. A completed run records its ID, tool version, target URL, timestamps, outcome and checks. Both levels reject unknown fields; URLs must be HTTP(S) without embedded credentials. The result schema validates shape and values, while future orchestration must enforce status transitions, redaction and consistency between run outcome and checks. Schema changes need an explicit version and migration guidance.
+`src/core/result.ts` defines the JSON result schema (`schemaVersion: 1`). Each check records its kind, lifecycle status, checked URL, optional source URL and HTTP status, observation time and message. A completed run records its ID, tool version, target URL, timestamps, outcome and checks. Both levels reject unknown fields; URLs must be HTTP(S) without embedded credentials. The result schema validates shape and values. The internal orchestrator derives the outcome from terminal checks and the evidence reporter redacts persisted output. Schema changes need an explicit version and migration guidance.
 
 `BrowserAdapter` opens a reusable `PageSession`; `src/adapters/playwright.ts` provides its first implementation. Each visit returns the final same-origin URL, main response status, up to `maxPages` same-origin links, an uncaught JavaScript exception count, and up to `maxPages` distinct resource failures. Navigation waits for the page load event so synchronous scripts and page resources can be observed; later asynchronous requests may not be captured. A session is limited to `maxPages` sequential visits; navigation and browser launch use `timeoutMs`, and navigation observes the cancellation signal. Browser requests are limited to same-origin GET/HEAD; service workers and WebSockets are blocked. Close the session after use. This request filter is a guardrail for authorized targets, not a security sandbox. See [browser request limits](#browser-request-limits) for the scope of the internal limits.
 
@@ -42,3 +42,17 @@ Use `withRunDeadline(run, budgetMs, work)` from `src/core/deadline.ts` once arou
 A monotonic deadline spans all visits, redirects, analysis and output. The YAML `timeoutMs` remains a per-operation limit. Checkpoints enforce the remaining budget even if synchronous processing delays timer delivery. The combined signal preserves the first abort reason. Global expiry raises `TimeoutError`, while ordinary caller cancellation raises `AbortError` or the reason supplied by the caller. These interruptions propagate through the runner without producing target findings.
 
 Cancellation is cooperative. The browser owner initiates shutdown on abort, and the runner awaits cleanup. Playwright launch is capped by the remaining budget and can finish before cancellation takes effect. Synchronous work and cleanup can delay the return past the deadline. Callers must await all work inside the scope and avoid retaining its context. Interrupted artifact writes close the handle and attempt to remove only the file exclusively created by that write. Completed files can remain in an incomplete directory. The completion manifest is written last.
+
+## Internal orchestration and exit codes
+
+`orchestrateRun` in `src/core/orchestrate.ts` accepts a run context, an explicit time budget, the tool version and a factory for the runner, analyzer and reporter. It validates the configuration and run metadata before calling the factory. Preparation, observation, analysis, result validation and reporting share one deadline. The result timestamps span preparation through analysis. The caller receives only the status and exit code after the reporter finishes. Neither raw exceptions nor observations are returned. The core never changes the process exit code.
+
+| Internal code | Status | Meaning |
+|---|---|---|
+| 0 | passed | At least one check passed and every other check passed or was skipped. |
+| 1 | failed | A check found a target issue and no execution problem took precedence. |
+| 2 | error, timeout, cancelled | Execution was incomplete, invalid, interrupted or unsuccessful. |
+
+For completed checks, cancellation takes precedence over timeout, then error or blocked, then findings. Empty or entirely skipped results count as errors. Pending, running or invalid checks prevent reporting. A completed navigation error can produce a diagnostic report with status `error`. A thrown adapter error stops the workflow. A reporting failure takes precedence over findings. The orchestrator never retries a partially completed write.
+
+Only local test fixtures supply the concrete Playwright and evidence adapters. Public `scan` remains validation-only and exits with code 2.

@@ -1,7 +1,7 @@
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
 
-const configSchema = z.strictObject({
+export const configSchema = z.strictObject({
   schemaVersion: z.literal(1),
   maxPages: z.int().min(1).max(100).default(10),
   timeoutMs: z.int().min(1_000).max(120_000).default(30_000),

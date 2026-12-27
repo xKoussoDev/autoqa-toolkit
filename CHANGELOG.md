@@ -14,6 +14,7 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 - Internal local evidence storage with per-run URL aliases, a failure log, layout-only screenshots and a versioned manifest.
 - Offline HTML and JSON reports with matching check totals and local failure layout links for internal runs.
 - A shared deadline and caller cancellation for internal diagnostics, browser capture and evidence writes.
+- Internal orchestration with validated results and distinct exit codes for clean runs, findings and execution problems. CLI scans remain disabled.
 
 ### Security
 - Bound intercepted browser response bodies, active transfers, pending requests and redirect chains during internal diagnostics.
