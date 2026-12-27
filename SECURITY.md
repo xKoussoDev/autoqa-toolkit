@@ -9,7 +9,7 @@ The current CLI validates input only. The integration suite uses synthetic loopb
 
 The [pre-activation review](docs/SCAN_READINESS.md) recommends keeping the command validation-only and lists the remaining decisions and verification work.
 
-- Keep the [browser request limits](docs/ARCHITECTURE.md#browser-request-limits) in place. They bound individual intercepted HTTP bodies and simultaneous transfers per session. Total traffic, script execution, rendering memory and process isolation require separate safeguards.
+- Keep the [browser request limits](docs/ARCHITECTURE.md#browser-request-limits) in place. They bound individual and aggregate intercepted HTTP response bodies, request attempts and simultaneous transfers per session. Script execution, renderer memory, traffic outside the request filter and process isolation require separate safeguards.
 - Use one [run deadline](docs/ARCHITECTURE.md#run-deadline-and-cancellation) across the full workflow. Future CLI orchestration must supply the budget and pass through user cancellation. Preserve the [internal exit codes](docs/ARCHITECTURE.md#internal-orchestration-and-exit-codes) and keep raw observations and adapter errors out of CLI output.
 - Use only authorized targets in an isolated environment. Browser routing is a request filter with limited scope. It does not isolate untrusted scripts from the host.
 

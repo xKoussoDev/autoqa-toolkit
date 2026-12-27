@@ -21,6 +21,8 @@ Additional tests cover inconsistent browser results, rejected evidence writes fo
 
 Browser limit tests use loopback responses at exactly 5 MiB, excessive declared lengths, chunked overflow and compressed expansion. They cover redirected stylesheets, cross-origin second hops, redirect loops, reuse after limit failures, the observed peak of concurrent transfers and cancellation during streaming. A separate pool test checks queue overflow, removal of cancelled waiters and recovery after errors.
 
+Aggregate budget tests use loopback responses to check cumulative HTTP attempts and encoded and decoded bytes, including streaming overflow and compressed expansion. A Chromium fixture visits successive pages with local stylesheets in one session and verifies that the shared request limit stops the later visit.
+
 Deadline tests use controlled clocks for budget reuse across visits, delayed timer delivery, cancellation precedence and timer cleanup. Loopback integration tests exercise a stalled HTTP body, cancellation during failure capture and successful completion under a shared deadline. The evidence test triggers cancellation just after exclusive manifest creation and checks that the interrupted file is removed while completed reports remain.
 
 Orchestration tests cover status precedence, empty and incomplete checks, invalid metadata and configuration, failure at each stage, cancellation before analysis and expiry during reporting. Real loopback fixtures verify that a clean page returns 0, target findings return 1, and a disconnected or stalled target returns 2. Tests compare stored reports with the returned outcomes and check that a global timeout leaves no completion manifest.

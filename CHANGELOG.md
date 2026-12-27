@@ -18,5 +18,6 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 
 ### Security
 - Bound intercepted browser response bodies, active transfers, pending requests and redirect chains during internal diagnostics.
+- Bound cumulative HTTP request attempts and encoded and decoded response bytes across visits in each internal browser session.
 
 No published releases yet.
