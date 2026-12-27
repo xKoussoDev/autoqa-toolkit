@@ -7,7 +7,7 @@ The current CLI validates input only. The integration suite uses synthetic loopb
 
 ### Before enabling scans
 
-- Bound response bytes before buffering and limit simultaneous browser resource requests. The page budget controls sequential visits only. A request timeout alone cannot bound memory use.
+- Keep the [browser request limits](docs/ARCHITECTURE.md#browser-request-limits) in place. They bound individual intercepted HTTP bodies and simultaneous transfers per session. Total traffic, script execution, rendering memory and process isolation require separate safeguards.
 - Enforce run deadlines and cancellation across navigation, evidence capture and writes. Keep runner failures separate from target findings when assigning outcomes and exit codes.
 - Use only authorized targets in an isolated environment. Browser routing is a request filter with limited scope. It does not isolate untrusted scripts from the host.
 

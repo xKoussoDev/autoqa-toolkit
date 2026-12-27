@@ -1,3 +1,11 @@
+import { gzipSync } from 'node:zlib';
+import {
+  maxResponseBytes,
+  maxActiveRequests,
+  RequestPool,
+} from '../src/adapters/browser-requests.js';
+import { BrowserLimitError } from '../src/core/contracts.js';
+import { WebDiagnosticsRunner } from '../src/core/web-diagnostics.js';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -173,6 +181,10 @@ describe('Playwright browser adapter', () => {
     });
     const inside = await startServer((request, response) => {
       if (request.url === '/style.css') {
+        response.writeHead(302, { location: '/second-hop' }).end();
+        return;
+      }
+      if (request.url === '/second-hop') {
         response.writeHead(302, { location: `${outside}/style.css` }).end();
         return;
       }
@@ -241,4 +253,183 @@ describe('Playwright browser adapter', () => {
 
     await expect(session.visit(`${baseUrl}/slow`)).rejects.toThrow(/Timeout/);
   }, 20_000);
+});
+
+describe('browser request limits', () => {
+  it('allows the exact byte boundary and stops declared, chunked and compressed overflow', async () => {
+    const body = Buffer.alloc(maxResponseBytes, 32);
+    const base = await startServer((req, res) => {
+      res.setHeader('content-type', 'text/html');
+      switch (req.url) {
+        case '/loop':
+          res.writeHead(302, { location: '/loop' }).end();
+          break;
+        case '/exact':
+          res.end(body);
+          break;
+        case '/declared':
+          res.writeHead(200, { 'content-length': maxResponseBytes + 1 });
+          res.flushHeaders();
+          break;
+        case '/chunked':
+          res.write(body);
+          res.write('x');
+          break;
+        case '/gzip':
+          res.setHeader('content-encoding', 'gzip');
+          res.end(gzipSync(Buffer.alloc(maxResponseBytes + 1)));
+          break;
+        default:
+          res.end('ok');
+      }
+    });
+    const session = await openSession(
+      runContext(base, { maxPages: 6, timeoutMs: 15000 }),
+    );
+    await expect(session.visit(base + '/exact')).resolves.toMatchObject({
+      status: 200,
+    });
+    for (const path of ['/declared', '/chunked', '/gzip']) {
+      await expect(session.visit(base + path)).rejects.toThrow(
+        BrowserLimitError,
+      );
+    }
+    await expect(session.visit(base + '/loop')).rejects.toThrow(
+      'Browser redirect limit',
+    );
+    await expect(session.visit(base + '/ok')).resolves.toMatchObject({
+      status: 200,
+    });
+  }, 45000);
+
+  it('keeps redirected subresources inside the byte limit and propagates runner errors', async () => {
+    const base = await startServer((req, res) => {
+      if (req.url === '/')
+        res
+          .writeHead(200, { 'content-type': 'text/html' })
+          .end('<link rel="stylesheet" href="/redirect">');
+      else if (req.url === '/redirect')
+        res.writeHead(302, { location: '/large' }).end();
+      else
+        res
+          .writeHead(200, {
+            'content-type': 'text/css',
+            'content-length': maxResponseBytes + 1,
+          })
+          .end(Buffer.alloc(maxResponseBytes + 1, 32));
+    });
+    await expect(
+      new WebDiagnosticsRunner(new PlaywrightAdapter()).observe(
+        runContext(base, { timeoutMs: 15000 }),
+      ),
+    ).rejects.toThrow(BrowserLimitError);
+  }, 30000);
+
+  it('limits parallel transfers while completing queued resources', async () => {
+    let active = 0,
+      peak = 0,
+      completed = 0;
+    const count = maxActiveRequests * 3;
+    const base = await startServer((req, res) => {
+      if (req.url === '/') {
+        res
+          .writeHead(200, { 'content-type': 'text/html' })
+          .end(
+            Array.from(
+              { length: count },
+              (_, i) => '<link rel="stylesheet" href="/' + i + '.css">',
+            ).join(''),
+          );
+        return;
+      }
+      peak = Math.max(peak, ++active);
+      setTimeout(() => {
+        active--;
+        completed++;
+        res
+          .writeHead(200, {
+            'content-type': 'text/css',
+            'content-encoding': 'gzip',
+          })
+          .end(gzipSync('body{}'));
+      }, 100);
+    });
+    const session = await openSession(runContext(base, { timeoutMs: 15000 }));
+    await expect(session.visit(base + '/')).resolves.toMatchObject({
+      resourceFailures: [],
+    });
+    expect(completed).toBe(count);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(maxActiveRequests);
+  }, 30000);
+
+  it('cancels active and waiting transfers when the run stops', async () => {
+    const controller = new AbortController();
+    let started = 0;
+    let closed = 0;
+    const base = await startServer((req, res) => {
+      if (req.url === '/') {
+        res
+          .writeHead(200, { 'content-type': 'text/html' })
+          .end(
+            Array.from(
+              { length: 12 },
+              (_, i) => '<img src="/' + i + '.png">',
+            ).join(''),
+          );
+        return;
+      }
+      res.on('close', () => {
+        closed++;
+      });
+      res.writeHead(200, { 'content-type': 'image/png' });
+      res.write('partial');
+      if (++started === maxActiveRequests) controller.abort();
+    });
+    const session = await openSession(
+      runContext(base, { signal: controller.signal, timeoutMs: 15000 }),
+    );
+    await expect(session.visit(base + '/')).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    await expect.poll(() => closed).toBe(maxActiveRequests);
+    expect(started).toBe(maxActiveRequests);
+  }, 30000);
+
+  it('bounds the queue, removes cancelled waiters and releases capacity after failures', async () => {
+    const pool = new RequestPool();
+    const controller = new AbortController();
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    const busy = Array.from({ length: maxActiveRequests }, () =>
+      pool.run(controller.signal, () => promise),
+    );
+    const queued = new AbortController();
+    let started = false;
+    const pending = Array.from({ length: 32 }, () =>
+      pool.run(AbortSignal.any([queued.signal]), async () => {
+        started = true;
+      }),
+    );
+    await expect(pool.run(controller.signal, async () => {})).rejects.toThrow(
+      BrowserLimitError,
+    );
+    queued.abort();
+    const outcomes = await Promise.allSettled(pending);
+    expect(outcomes.every((r) => r.status === 'rejected')).toBe(true);
+    resolve();
+    await Promise.all(busy);
+    expect(started).toBe(false);
+    await expect(
+      pool.run(controller.signal, async () => {
+        throw new Error('fixture');
+      }),
+    ).rejects.toThrow('fixture');
+    await pool.run(controller.signal, async () => {
+      started = true;
+    });
+    expect(started).toBe(true);
+  });
 });
