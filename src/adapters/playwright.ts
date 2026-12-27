@@ -1,6 +1,10 @@
 import { checkpoint } from '../core/deadline.js';
 import { chromium, type Page } from 'playwright';
-import { readResponse, RequestPool } from './browser-requests.js';
+import {
+  readResponse,
+  RequestBudget,
+  RequestPool,
+} from './browser-requests.js';
 import { BrowserLimitError, EvidenceError } from '../core/contracts.js';
 import type {
   BrowserAdapter,
@@ -61,6 +65,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
         serviceWorkers: 'block',
       });
       const pool = new RequestPool();
+      const budget = new RequestBudget();
       let current: AbortController | undefined;
       let navigation: Navigation | undefined;
       const redirected = new WeakMap<object, string>();
@@ -102,6 +107,7 @@ export class PlaywrightAdapter implements BrowserAdapter {
                 method,
                 headers,
                 signal,
+                budget,
               );
               signal.throwIfAborted();
               const location = response.headers['location'];
