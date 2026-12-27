@@ -11,6 +11,8 @@ Evidence tests create temporary project roots and use a loopback fixture. Two fa
 
 Offline report tests open a temporary HTML file in an offline Chromium context and compare the DOM totals with parsed JSON and independent counts for every check status. They verify escaped markup, no external requests, empty runs and rejection of unsafe layout filenames. The local evidence fixture also checks both files against the manifest and tests redaction.
 
+The committed synthetic example is checked against a fresh render of its source summary. Its JSON counts are checked independently and its HTML contains no network URL. Regenerate the example after reporter changes so the public files stay in sync.
+
 ## Integration and coverage
 
 Run `npm run coverage:core` after installing the matching Chromium shell. This runs the complete suite and measures only `src/core` with V8. The console shows aggregate metrics and files below full coverage. The ignored `coverage/coverage-summary.json` contains per-file counts. The Windows Node 26 orchestration review measured 132/132 lines, 142/143 statements, 16/16 functions and 95/96 branches across the core. These figures exclude adapters and the CLI.

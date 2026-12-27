@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "runId": "2d3d5f3b-79f5-4a18-a641-5b85c3bc2474",
+  "toolVersion": "0.1.0-dev.0",
+  "startedAt": "2026-12-27T12:00:00Z",
+  "finishedAt": "2026-12-27T12:00:03Z",
+  "status": "failed",
+  "target": "url-1",
+  "total": 3,
+  "counts": {
+    "pending": 0,
+    "running": 0,
+    "passed": 1,
+    "failed": 2,
+    "skipped": 0,
+    "blocked": 0,
+    "error": 0,
+    "timeout": 0,
+    "cancelled": 0
+  },
+  "checks": [
+    {
+      "check": 1,
+      "kind": "http",
+      "status": "passed",
+      "target": "url-1",
+      "source": "url-1",
+      "httpStatus": 200,
+      "observedAt": "2026-12-27T12:00:01Z"
+    },
+    {
+      "check": 2,
+      "kind": "link",
+      "status": "failed",
+      "target": "url-2",
+      "source": "url-1",
+      "httpStatus": 404,
+      "observedAt": "2026-12-27T12:00:02Z"
+    },
+    {
+      "check": 3,
+      "kind": "resource",
+      "status": "failed",
+      "target": "url-3",
+      "source": "url-1",
+      "httpStatus": 500,
+      "observedAt": "2026-12-27T12:00:03Z"
+    }
+  ],
+  "screenshots": []
+}

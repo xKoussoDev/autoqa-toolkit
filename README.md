@@ -26,6 +26,8 @@ The local browser tests use Playwright's Chromium headless shell. Install it onc
 
 Internal evidence storage writes a manifest, a redacted failure log, layout-only PNGs and offline HTML/JSON reports under Git-ignored `.autoqa/runs/<uuid>/`. Open `report.html` locally or read `report.json` for matching check totals by status. Keep these files private and together for relative image links. See [evidence limitations](docs/ARCHITECTURE.md#local-evidence-internal). The CLI does not create artifacts yet.
 
+See the [synthetic offline report demo](examples/offline-report/README.md) for a local HTML/JSON pair generated with the internal reporter. It contains no scan data.
+
 ## Configuration
 
 The `scan` command accepts an authorized HTTP(S) URL and an optional YAML file:

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,6 +18,30 @@ const empty = {
   checks: [],
   screenshots: [],
 };
+
+it('keeps the checked-in synthetic HTML and JSON in sync with the reporter', async () => {
+  const example = new URL('../examples/offline-report/', import.meta.url);
+  const summary = JSON.parse(
+    await readFile(new URL('summary.json', example), 'utf8'),
+  ) as Parameters<typeof renderReports>[0];
+  const { html, json } = renderReports(summary);
+  const committedJson = await readFile(new URL('report.json', example), 'utf8');
+  const committedHtml = await readFile(new URL('report.html', example), 'utf8');
+  const report = JSON.parse(committedJson);
+
+  expect(committedJson).toBe(json);
+  expect(committedHtml).toBe(html);
+  expect(report.total).toBe(summary.checks.length);
+  for (const status of checkStatusSchema.options) {
+    expect(report.counts[status]).toBe(
+      summary.checks.filter((check) => check.status === status).length,
+    );
+  }
+  expect(
+    summary.checks.every((check) => /^url-[1-9]\d*$/.test(check.target)),
+  ).toBe(true);
+  expect(committedHtml).not.toMatch(/https?:\/\//);
+});
 
 it('shows empty runs with zero totals and no evidence links', () => {
   const { html, json } = renderReports(empty);
