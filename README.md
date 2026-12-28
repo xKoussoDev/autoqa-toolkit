@@ -14,15 +14,16 @@ npm run lint
 npm run typecheck
 npm test -- --no-file-parallelism
 npm run build
+npm run test:cli
 node dist/bin.js --help
 node dist/bin.js --version
 ```
 
 The development package is private and named `autoqa-toolkit`; its CLI command is `autoqa`. No npm package has been published. The package name returned 404 from npm on 2026-12-03, which does not reserve it.
 
-Run `npm run coverage:core` to measure the core with the full integration suite. See the [testing strategy](docs/TESTING_STRATEGY.md#integration-and-coverage) and [security review](SECURITY.md#internal-integration-review).
+Run `npm run coverage:core` to measure the core with the full integration suite. See the [testing strategy](docs/TESTING_STRATEGY.md#integration-and-coverage) and [pre-activation security review](docs/SCAN_READINESS.md).
 
-The local browser tests use Playwright's Chromium headless shell. Install it once after `npm ci`; CI installs it automatically. Run test files in series to avoid overlapping Chromium launches on Windows. See the [clean checkout verification](docs/INSTALL_VERIFICATION.md). Internal diagnostics classify visited pages, broken same-origin links, uncaught JavaScript exceptions and failed same-origin resources within the configured page budget. The internal adapter limits intercepted responses to 5 MiB before and after decoding, with four simultaneous transfers and up to 32 waiting per session. See [browser request limits](docs/ARCHITECTURE.md#browser-request-limits). Internal callers can set a [shared run deadline](docs/ARCHITECTURE.md#run-deadline-and-cancellation) independently of the YAML operation timeout. The `scan` command does not invoke diagnostics yet.
+The local browser tests use Playwright's Chromium headless shell. Install it once after `npm ci`; CI installs it automatically on Linux, Windows and macOS. CI runs test files in series to avoid overlapping Chromium launches. See the [clean checkout verification](docs/INSTALL_VERIFICATION.md). Internal diagnostics classify visited pages, broken same-origin links, uncaught JavaScript exceptions and failed same-origin resources within the configured page budget. The internal adapter limits intercepted responses to 5 MiB before and after decoding, with four simultaneous transfers and up to 32 waiting per session. Each session also permits up to 128 HTTP attempts and 32 MiB each of encoded and decoded response bodies across all visits. See [browser request limits](docs/ARCHITECTURE.md#browser-request-limits). Internal callers can set a [shared run deadline](docs/ARCHITECTURE.md#run-deadline-and-cancellation) independently of the YAML operation timeout. The `scan` command does not invoke diagnostics yet.
 
 Internal evidence storage writes a manifest, a redacted failure log, layout-only PNGs and offline HTML/JSON reports under Git-ignored `.autoqa/runs/<uuid>/`. Open `report.html` locally or read `report.json` for matching check totals by status. Keep these files private and together for relative image links. See [evidence limitations](docs/ARCHITECTURE.md#local-evidence-internal). The CLI does not create artifacts yet.
 

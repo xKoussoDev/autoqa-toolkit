@@ -1,6 +1,7 @@
 import { withRunDeadline } from '../src/core/deadline.js';
 import { gzipSync } from 'node:zlib';
 import {
+  maxSessionRequests,
   maxResponseBytes,
   maxActiveRequests,
   RequestPool,
@@ -257,6 +258,41 @@ describe('Playwright browser adapter', () => {
 });
 
 describe('browser request limits', () => {
+  it('shares the request budget across sequential pages in one session', async () => {
+    let requests = 0;
+    const resourcesPerPage = 16;
+    const base = await startServer((req, res) => {
+      requests++;
+      if (req.url?.endsWith('.css')) {
+        res.writeHead(200, { 'content-type': 'text/css' }).end('body{}');
+        return;
+      }
+      res
+        .writeHead(200, { 'content-type': 'text/html' })
+        .end(
+          Array.from(
+            { length: resourcesPerPage },
+            (_, index) =>
+              `<link rel="stylesheet" href="/style-${req.url?.slice(1)}-${index}.css">`,
+          ).join(''),
+        );
+    });
+    const session = await openSession(
+      runContext(base, { maxPages: 8, timeoutMs: 15_000 }),
+    );
+    for (let page = 0; page < 7; page++) {
+      await expect(
+        session.visit(`${base}/page-${page}`),
+      ).resolves.toMatchObject({
+        status: 200,
+      });
+    }
+    await expect(session.visit(`${base}/page-7`)).rejects.toThrow(
+      'Browser session request limit exceeded.',
+    );
+    expect(requests).toBeLessThanOrEqual(maxSessionRequests);
+  }, 40_000);
+
   it('allows the exact byte boundary and stops declared, chunked and compressed overflow', async () => {
     const body = Buffer.alloc(maxResponseBytes, 32);
     const base = await startServer((req, res) => {

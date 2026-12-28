@@ -1,5 +1,5 @@
 # Testing strategy
-Use Vitest for unit tests and deterministic local HTTP fixtures for integration tests. Test valid/invalid YAML, CLI exit codes, timeout/cancellation, link cycles, redirects, 404/500, JS exceptions, resource failures, screenshot creation, secret redaction and escaped HTML. No external websites in mandatory CI. Verify report counts and schema. Run lint, typecheck, build, unit/integration tests and coverage. Target core coverage ≥80%; record actual results. Test Windows/Linux/macOS progressively, mandatory before stable release. AI adapters later require mocked providers and explicit sandbox tests.
+Use Vitest for unit tests and deterministic local HTTP fixtures for integration tests. Test valid/invalid YAML, CLI exit codes, timeout/cancellation, link cycles, redirects, 404/500, JS exceptions, resource failures, screenshot creation, secret redaction and escaped HTML. No external websites in mandatory CI. Verify report counts and schema. Run lint, typecheck, build, unit/integration tests and coverage. Target core coverage ≥80%; record actual results. CI runs the suite on Windows, Linux and macOS with file parallelism disabled because overlapping Chromium launches were unstable on Windows. The required `verify` check succeeds only when all three platform jobs succeed. AI adapters later require mocked providers and explicit sandbox tests.
 
 For an installation check, use a fresh checkout and follow [installation verification](INSTALL_VERIFICATION.md). Record the commit and tool versions, and distinguish the validation-only CLI smoke check from internal diagnostics. Run Vitest files in series on Windows to avoid overlapping Chromium launches.
 
@@ -23,6 +23,14 @@ Additional tests cover inconsistent browser results, rejected evidence writes fo
 
 Browser limit tests use loopback responses at exactly 5 MiB, excessive declared lengths, chunked overflow and compressed expansion. They cover redirected stylesheets, cross-origin second hops, redirect loops, reuse after limit failures, the observed peak of concurrent transfers and cancellation during streaming. A separate pool test checks queue overflow, removal of cancelled waiters and recovery after errors.
 
+Aggregate budget tests use loopback responses to check cumulative HTTP attempts and encoded and decoded bytes, including streaming overflow and compressed expansion. A Chromium fixture visits successive pages with local stylesheets in one session and verifies that the shared request limit stops the later visit.
+
 Deadline tests use controlled clocks for budget reuse across visits, delayed timer delivery, cancellation precedence and timer cleanup. Loopback integration tests exercise a stalled HTTP body, cancellation during failure capture and successful completion under a shared deadline. The evidence test triggers cancellation just after exclusive manifest creation and checks that the interrupted file is removed while completed reports remain.
 
 Orchestration tests cover status precedence, empty and incomplete checks, invalid metadata and configuration, failure at each stage, cancellation before analysis and expiry during reporting. Real loopback fixtures verify that a clean page returns 0, target findings return 1, and a disconnected or stalled target returns 2. Tests compare stored reports with the returned outcomes and check that a global timeout leaves no completion manifest.
+
+## Compiled CLI boundary
+
+After `npm ci`, run `npm run build` followed by `npm run test:cli`. CI runs this check after compilation. The Node test starts a temporary listener on 127.0.0.1 and invokes the built executable in a temporary directory using separate processes. Cases cover default and valid YAML settings, credentials in the URL, an unknown YAML key, a file over 64 KiB and a missing file. Each invocation must exit with code 2, print only the expected diagnostic to stderr, leave the directory listing unchanged and make no connection to the fixture.
+
+This check is separate from Vitest and core coverage. It observes only the fixture listener and temporary working directory. See the [pre-activation review](SCAN_READINESS.md) for the remaining scope.
