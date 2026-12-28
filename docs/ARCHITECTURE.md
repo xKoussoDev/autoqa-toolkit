@@ -58,3 +58,7 @@ Cancellation is cooperative. The browser owner initiates shutdown on abort, and 
 For completed checks, cancellation takes precedence over timeout, then error or blocked, then findings. Empty or entirely skipped results count as errors. Pending, running or invalid checks prevent reporting. A completed navigation error can produce a diagnostic report with status `error`. A thrown adapter error stops the workflow. A reporting failure takes precedence over findings. The orchestrator never retries a partially completed write.
 
 Only local test fixtures supply the concrete Playwright and evidence adapters. Public `scan` remains validation-only and exits with code 2.
+
+## Process cancellation boundary
+
+`src/adapters/process-cancellation.ts` can provide an abort signal from `SIGINT` or `SIGTERM` to an internal caller. It removes both process listeners after the caller settles and rejects a result completed after interruption. Work must observe the signal and await cleanup; the adapter does not forcibly terminate a browser process. This helper is not connected to the CLI, so `scan` remains validation-only. Process-level interruption and artifact-state tests are still required before activation.

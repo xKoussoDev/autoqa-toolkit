@@ -31,6 +31,8 @@ Deadline tests use controlled clocks for budget reuse across visits, delayed tim
 
 Orchestration tests cover status precedence, empty and incomplete checks, invalid metadata and configuration, failure at each stage, cancellation before analysis and expiry during reporting. Real loopback fixtures verify that a clean page returns 0, target findings return 1, and a disconnected or stalled target returns 2. Tests compare stored reports with the returned outcomes and check that a global timeout leaves no completion manifest.
 
+The process-cancellation unit tests use a simulated signal emitter. They verify that `SIGINT` and `SIGTERM` abort the supplied signal, interrupted work cannot return a successful value, and both listeners are removed on success, failure and interruption. They do not exercise actual operating-system signals or the compiled CLI.
+
 ## Compiled CLI boundary
 
 After `npm ci`, run `npm run build` followed by `npm run test:cli`. CI runs this check after compilation. The Node test starts a temporary listener on 127.0.0.1 and invokes the built executable in a temporary directory using separate processes. Cases cover default and valid YAML settings, credentials in the URL, an unknown YAML key, a file over 64 KiB and a missing file. Each invocation must exit with code 2, print only the expected diagnostic to stderr, leave the directory listing unchanged and make no connection to the fixture.
