@@ -9,8 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    runs-on: ubuntu-latest
+  platform:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -20,10 +25,20 @@ jobs:
           node-version: '26'
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps --only-shell chromium
+      - if: runner.os != 'Linux'
+        run: npx playwright install --only-shell chromium
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: npm test -- --no-file-parallelism
       - run: npm run build
       - run: node dist/bin.js --help
+      - run: npm run test:cli
+  verify:
+    needs: platform
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.platform.result }}" = success

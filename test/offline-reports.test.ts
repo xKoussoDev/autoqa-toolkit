@@ -30,7 +30,9 @@ it('keeps the checked-in synthetic HTML and JSON in sync with the reporter', asy
   const report = JSON.parse(committedJson);
 
   expect(committedJson).toBe(json);
-  expect(committedHtml).toBe(html);
+  expect(committedHtml.replaceAll('\r\n', '\n')).toBe(
+    html.replaceAll('\r\n', '\n'),
+  );
   expect(report.total).toBe(summary.checks.length);
   for (const status of checkStatusSchema.options) {
     expect(report.counts[status]).toBe(

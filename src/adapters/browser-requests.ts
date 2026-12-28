@@ -7,7 +7,45 @@ import { BrowserLimitError } from '../core/contracts.js';
 
 export const maxResponseBytes = 5 * 1024 * 1024;
 export const maxActiveRequests = 4;
+export const maxSessionRequests = 128;
+export const maxSessionBytes = 32 * 1024 * 1024;
 const maxWaitingRequests = 32;
+
+export class RequestBudget {
+  private requests = 0;
+  private received = 0;
+  private decoded = 0;
+
+  constructor(
+    private readonly requestLimit = maxSessionRequests,
+    private readonly byteLimit = maxSessionBytes,
+  ) {}
+
+  startRequest() {
+    if (this.requests >= this.requestLimit)
+      throw new BrowserLimitError('Browser session request limit exceeded.');
+    this.requests++;
+  }
+
+  checkDeclaredLength(length: number) {
+    if (length > this.byteLimit - this.received)
+      throw new BrowserLimitError('Browser session byte limit exceeded.');
+  }
+
+  addReceived(length: number) {
+    this.received += length;
+    if (this.received > this.byteLimit)
+      throw new BrowserLimitError('Browser session byte limit exceeded.');
+  }
+
+  addDecoded(length: number) {
+    this.decoded += length;
+    if (this.decoded > this.byteLimit)
+      throw new BrowserLimitError(
+        'Browser session decoded byte limit exceeded.',
+      );
+  }
+}
 
 export class RequestPool {
   private active = 0;
@@ -69,8 +107,13 @@ function decoder(encoding: string) {
   }
 }
 
-async function readBody(response: IncomingMessage, signal: AbortSignal) {
+async function readBody(
+  response: IncomingMessage,
+  signal: AbortSignal,
+  budget: RequestBudget,
+) {
   checkSize(Number(response.headers['content-length'] ?? 0));
+  budget.checkDeclaredLength(Number(response.headers['content-length'] ?? 0));
   const decode = decoder(response.headers['content-encoding'] ?? 'identity');
   let received = 0;
   let decoded = 0;
@@ -79,6 +122,7 @@ async function readBody(response: IncomingMessage, signal: AbortSignal) {
     transform(chunk: Buffer, _encoding, done) {
       received += chunk.length;
       try {
+        budget.addReceived(chunk.length);
         checkSize(received);
         done(null, chunk);
       } catch (error) {
@@ -90,6 +134,7 @@ async function readBody(response: IncomingMessage, signal: AbortSignal) {
     write(chunk: Buffer, _encoding, done) {
       decoded += chunk.length;
       try {
+        budget.addDecoded(chunk.length);
         checkSize(decoded);
         // Coalesce tiny chunks so retained allocations stay bounded.
         if (decoded > body.length) {
@@ -120,8 +165,10 @@ export async function readResponse(
   method: string,
   requestHeaders: Record<string, string>,
   signal: AbortSignal,
+  budget: RequestBudget,
 ) {
   signal.throwIfAborted();
+  budget.startRequest();
   const send = url.protocol === 'https:' ? https : http;
   const headers: Record<string, string> = {
     'accept-encoding': 'gzip, deflate, br',
@@ -152,7 +199,7 @@ export async function readResponse(
     const body =
       method === 'HEAD' || status === 204 || status === 304
         ? Buffer.alloc(0)
-        : await readBody(response, signal);
+        : await readBody(response, signal, budget);
     const result: Record<string, string> = Object.create(null);
     for (const [name, value] of Object.entries(response.headers)) {
       if (

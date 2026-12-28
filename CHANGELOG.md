@@ -16,8 +16,10 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 - A shared deadline and caller cancellation for internal diagnostics, browser capture and evidence writes.
 - Internal orchestration with validated results and distinct exit codes for clean runs, findings and execution problems. CLI scans remain disabled.
 - A synthetic offline HTML/JSON report demo generated with the internal reporter.
+- CI verification on Linux, Windows and macOS, with browser test files run in series.
 
 ### Security
 - Bound intercepted browser response bodies, active transfers, pending requests and redirect chains during internal diagnostics.
+- Bound cumulative HTTP request attempts and encoded and decoded response bytes across visits in each internal browser session.
 
 No published releases yet.
