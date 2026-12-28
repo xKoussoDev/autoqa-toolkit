@@ -15,6 +15,7 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 - Offline HTML and JSON reports with matching check totals and local failure layout links for internal runs.
 - A shared deadline and caller cancellation for internal diagnostics, browser capture and evidence writes.
 - Internal orchestration with validated results and distinct exit codes for clean runs, findings and execution problems. CLI scans remain disabled.
+- A synthetic offline HTML/JSON report demo generated with the internal reporter.
 - Reproducible clean-checkout installation and validation-only CLI verification instructions.
 - CI verification on Linux, Windows and macOS, with browser test files run in series.
 
