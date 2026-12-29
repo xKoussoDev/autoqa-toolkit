@@ -18,6 +18,7 @@ Use Keep a Changelog and SemVer. Record user-visible changes under Added, Change
 - A synthetic offline HTML/JSON report demo generated with the internal reporter.
 - Reproducible clean-checkout installation and validation-only CLI verification instructions.
 - CI verification on Linux, Windows and macOS, with browser test files run in series.
+- An internal process-signal adapter for cooperative cancellation and listener cleanup; CLI scans remain disabled.
 
 ### Security
 - Bound intercepted browser response bodies, active transfers, pending requests and redirect chains during internal diagnostics.

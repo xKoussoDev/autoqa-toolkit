@@ -1,6 +1,8 @@
 # Testing strategy
 Use Vitest for unit tests and deterministic local HTTP fixtures for integration tests. Test valid/invalid YAML, CLI exit codes, timeout/cancellation, link cycles, redirects, 404/500, JS exceptions, resource failures, screenshot creation, secret redaction and escaped HTML. No external websites in mandatory CI. Verify report counts and schema. Run lint, typecheck, build, unit/integration tests and coverage. Target core coverage ≥80%; record actual results. CI runs the suite on Windows, Linux and macOS with file parallelism disabled because overlapping Chromium launches were unstable on Windows. The required `verify` check succeeds only when all three platform jobs succeed. AI adapters later require mocked providers and explicit sandbox tests.
 
+For PR #16, CI temporarily uses `macos-15-intel` because GitHub cancelled two `macos-latest` arm64 jobs before any steps ran due to runner capacity. Restore `macos-latest` through a separate checked PR after this case; the temporary runner change does not establish macOS arm64 coverage for this revision.
+
 For an installation check, use a fresh checkout and follow [installation verification](INSTALL_VERIFICATION.md). Record the commit and tool versions, and distinguish the validation-only CLI smoke check from internal diagnostics. Run Vitest files in series on Windows to avoid overlapping Chromium launches.
 
 Playwright adapter integration tests use only ephemeral HTTP servers bound to `127.0.0.1` and Chromium headless shell. They cover same-origin redirects, blocked cross-origin redirects and POST requests, page limits, cancellation and timeout. CI installs the matching browser after `npm ci`.
@@ -30,6 +32,8 @@ Aggregate budget tests use loopback responses to check cumulative HTTP attempts 
 Deadline tests use controlled clocks for budget reuse across visits, delayed timer delivery, cancellation precedence and timer cleanup. Loopback integration tests exercise a stalled HTTP body, cancellation during failure capture and successful completion under a shared deadline. The evidence test triggers cancellation just after exclusive manifest creation and checks that the interrupted file is removed while completed reports remain.
 
 Orchestration tests cover status precedence, empty and incomplete checks, invalid metadata and configuration, failure at each stage, cancellation before analysis and expiry during reporting. Real loopback fixtures verify that a clean page returns 0, target findings return 1, and a disconnected or stalled target returns 2. Tests compare stored reports with the returned outcomes and check that a global timeout leaves no completion manifest.
+
+The process-cancellation unit tests use a simulated signal emitter. They verify that `SIGINT` and `SIGTERM` abort the supplied signal, interrupted work cannot return a successful value, and both listeners are removed on success, failure and interruption. They do not exercise actual operating-system signals or the compiled CLI.
 
 ## Compiled CLI boundary
 
