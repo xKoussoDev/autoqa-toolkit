@@ -1,8 +1,6 @@
 # Testing strategy
 Use Vitest for unit tests and deterministic local HTTP fixtures for integration tests. Test valid/invalid YAML, CLI exit codes, timeout/cancellation, link cycles, redirects, 404/500, JS exceptions, resource failures, screenshot creation, secret redaction and escaped HTML. No external websites in mandatory CI. Verify report counts and schema. Run lint, typecheck, build, unit/integration tests and coverage. Target core coverage ≥80%; record actual results. CI runs the suite on Windows, Linux and macOS with file parallelism disabled because overlapping Chromium launches were unstable on Windows. The required `verify` check succeeds only when all three platform jobs succeed. AI adapters later require mocked providers and explicit sandbox tests.
 
-For PR #16, CI temporarily uses `macos-15-intel` because GitHub cancelled two `macos-latest` arm64 jobs before any steps ran due to runner capacity. Restore `macos-latest` through a separate checked PR after this case; the temporary runner change does not establish macOS arm64 coverage for this revision.
-
 For an installation check, use a fresh checkout and follow [installation verification](INSTALL_VERIFICATION.md). Record the commit and tool versions, and distinguish the validation-only CLI smoke check from internal diagnostics. Run Vitest files in series on Windows to avoid overlapping Chromium launches.
 
 Playwright adapter integration tests use only ephemeral HTTP servers bound to `127.0.0.1` and Chromium headless shell. They cover same-origin redirects, blocked cross-origin redirects and POST requests, page limits, cancellation and timeout. CI installs the matching browser after `npm ci`.
