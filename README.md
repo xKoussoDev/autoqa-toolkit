@@ -49,6 +49,8 @@ The schema version is required in a file. Unknown keys, YAML aliases, invalid li
 
 The [internal orchestrator](docs/ARCHITECTURE.md#internal-orchestration-and-exit-codes) returns 0 for a clean run, 1 for target findings and 2 for execution problems. These outcomes are tested with local fixtures. The CLI does not invoke the orchestrator.
 
+The compiled internal process boundary is tested with real `SIGINT` and `SIGTERM` signals on Linux and macOS. Windows signal handling and public CLI interruption remain activation prerequisites; see the [testing strategy](docs/TESTING_STRATEGY.md#compiled-cli-boundary).
+
 ## Project status
 
 The planned v0.1.0 release will provide validated configuration, web diagnostics, evidence and reports. AI is optional and deferred. See the [community roadmap](ROADMAP.md), [master specification](docs/MASTER_PRODUCT_SPECIFICATION.md), [architecture](docs/ARCHITECTURE.md) and [contributing guide](CONTRIBUTING.md).

@@ -33,8 +33,10 @@ Orchestration tests cover status precedence, empty and incomplete checks, invali
 
 The process-cancellation unit tests use a simulated signal emitter. They verify that `SIGINT` and `SIGTERM` abort the supplied signal, interrupted work cannot return a successful value, and both listeners are removed on success, failure and interruption. They do not exercise actual operating-system signals or the compiled CLI.
 
+After compilation, `npm run test:cli` also starts an internal Node child on Linux and macOS, sends real `SIGINT` and `SIGTERM` signals, and checks that orchestration returns code 2 with no completion manifest or private output. The fixture creates only temporary local files and makes no network request. This test is skipped on Windows because `child.kill()` there terminates a process without reliably delivering those signals to JavaScript handlers. It does not activate the public `scan` command or establish Windows console interruption behavior.
+
 ## Compiled CLI boundary
 
-After `npm ci`, run `npm run build` followed by `npm run test:cli`. CI runs this check after compilation. The Node test starts a temporary listener on 127.0.0.1 and invokes the built executable in a temporary directory using separate processes. Cases cover default and valid YAML settings, credentials in the URL, an unknown YAML key, a file over 64 KiB and a missing file. Each invocation must exit with code 2, print only the expected diagnostic to stderr, leave the directory listing unchanged and make no connection to the fixture.
+After `npm ci`, run `npm run build` followed by `npm run test:cli`. CI runs this check after compilation. The CLI boundary test starts a temporary listener on 127.0.0.1 and invokes the built executable in a temporary directory using separate processes. Cases cover default and valid YAML settings, credentials in the URL, an unknown YAML key, a file over 64 KiB and a missing file. Each invocation must exit with code 2, print only the expected diagnostic to stderr, leave the directory listing unchanged and make no connection to the fixture. The separate signal test exercises only the compiled internal components.
 
 This check is separate from Vitest and core coverage. It observes only the fixture listener and temporary working directory. See the [pre-activation review](SCAN_READINESS.md) for the remaining scope.

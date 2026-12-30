@@ -15,7 +15,7 @@
     "format:check": "prettier --check src test package.json tsconfig.json tsconfig.build.json eslint.config.mjs .github/workflows/ci.yml",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:cli": "node --test test/cli-boundary.mjs",
+    "test:cli": "node --test test/cli-boundary.mjs test/process-signal-boundary.mjs",
     "coverage:core": "vitest run --coverage --coverage.include=src/core/** --coverage.reporter=text --coverage.reporter=json-summary",
     "typecheck": "tsc --noEmit"
   },
