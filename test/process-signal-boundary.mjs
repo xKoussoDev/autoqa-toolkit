@@ -83,3 +83,29 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     },
   );
 }
+
+test('a real deadline expires the compiled internal run without a manifest', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'autoqa-deadline-'));
+  const child = spawn(execPath, [fixture, root, 'deadline'], {
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const exited = waitForExit(child);
+  exited.catch(() => {});
+  t.after(() => child.kill('SIGKILL'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
+  child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
+  const runId = await waitForReady(join(root, 'ready'), child);
+  assert.deepEqual(await exited, { code: 2, signal: null });
+  assert.deepEqual(
+    JSON.parse(await readFile(join(root, 'outcome.json'), 'utf8')),
+    { status: 'timeout', exitCode: 2 },
+  );
+  assert.deepEqual(await readdir(join(root, '.autoqa', 'runs', runId)), []);
+  assert.equal(stdout, '');
+  assert.equal(stderr, '');
+});
