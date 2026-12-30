@@ -8,11 +8,12 @@ import { withProcessCancellation } from '../../dist/adapters/process-cancellatio
 import { orchestrateRun } from '../../dist/core/orchestrate.js';
 
 const root = process.argv[2];
+const deadlineMode = process.argv[3] === 'deadline';
 const runId = randomUUID();
 const targetUrl = 'http://127.0.0.1/fixture?token=private';
 
 try {
-  await withProcessCancellation(async (signal) => {
+  const completion = await withProcessCancellation(async (signal) => {
     const run = {
       runId,
       targetUrl,
@@ -21,7 +22,7 @@ try {
       artifactPath: join('.autoqa', 'runs', runId),
     };
     const outcome = await orchestrateRun(run, {
-      budgetMs: 30000,
+      budgetMs: deadlineMode ? 1000 : 30000,
       toolVersion: '0.1.0-dev.0',
       prepare: async (context) => {
         const reporter = await LocalEvidence.create(context, root);
@@ -46,7 +47,7 @@ try {
     await writeFile(join(root, 'outcome.json'), JSON.stringify(outcome));
     return outcome;
   });
-  process.exitCode = 3;
+  process.exitCode = completion.exitCode;
 } catch (error) {
   process.exitCode = error?.name === 'AbortError' ? 2 : 3;
 }
