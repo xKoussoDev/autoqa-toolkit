@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, afterEach, expect, it } from 'vitest';
 import { LocalEvidence } from '../src/adapters/local-evidence.js';
+import { internalScanOptions } from '../src/adapters/internal-scan.js';
 import { PlaywrightAdapter } from '../src/adapters/playwright.js';
 import { EvidenceError, type RunContext } from '../src/core/contracts.js';
 import {
@@ -384,30 +385,20 @@ it('stops stalled navigation at the run deadline and closes the connection witho
 }, 30000);
 
 function localOptions(budgetMs: number) {
-  return {
-    budgetMs,
-    toolVersion: packageJson.version,
-    async prepare(context: RunContext) {
-      const reporter = await LocalEvidence.create(context, root);
-      return {
-        reporter,
-        runner: new WebDiagnosticsRunner(
-          new PlaywrightAdapter(reporter.capture),
-        ),
-        analyzer: new WebDiagnosticsAnalyzer(),
-      };
-    },
-  };
+  return internalScanOptions(root, budgetMs, packageJson.version);
 }
 
 it.each([
   ['clean', 'passed', 0],
+  ['finding', 'failed', 1],
   ['disconnected', 'error', 2],
 ] as const)(
   'reports a %s loopback target through the orchestrator',
   async (mode, status, exitCode) => {
     const server = createServer((_request, response) => {
       if (mode === 'disconnected') response.destroy();
+      else if (mode === 'finding')
+        response.writeHead(404).end('<p>Missing</p>');
       else
         response
           .writeHead(200, { 'content-type': 'text/html' })

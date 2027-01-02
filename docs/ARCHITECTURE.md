@@ -57,7 +57,7 @@ Cancellation is cooperative. The browser owner initiates shutdown on abort, and 
 
 For completed checks, cancellation takes precedence over timeout, then error or blocked, then findings. Empty or entirely skipped results count as errors. Pending, running or invalid checks prevent reporting. A completed navigation error can produce a diagnostic report with status `error`. A thrown adapter error stops the workflow. A reporting failure takes precedence over findings. The orchestrator never retries a partially completed write.
 
-Only local test fixtures supply the concrete Playwright and evidence adapters. Public `scan` remains validation-only and exits with code 2.
+`internalScanOptions` in `src/adapters/internal-scan.ts` composes the concrete Playwright, diagnostics and evidence adapters for internal callers with an explicit trusted root, deadline budget and tool version. Loopback tests cover clean, finding and disconnected outcomes through this composition. It does not select an authorized execution environment or connect public `scan`, which remains validation-only and exits with code 2.
 
 ## Process cancellation boundary
 
